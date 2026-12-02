@@ -15,6 +15,9 @@ Une carte Lovelace pour afficher les capteurs de température et d'humidité de 
 - Regroupement optionnel température/humidité dans une même ligne ou tuile
 - Aperçu optionnel de l'évolution de la température sur 24 heures
 - Alertes visuelles configurables pour batterie, température et humidité
+- Ajout des capteurs de pression
+- Exclusion individuelle des capteurs des seuils
+- Fenêtre modale détaillée au clic avec valeurs actuelles et seuils configurés
 - Thèmes bleu nuit, clair et thème Home Assistant
 - Interfaces française et anglaise
 
@@ -89,5 +92,6 @@ exclude:
 | show_humidity_alert | boolean | false | Active les alertes visuelles d'humidité |
 | humidity_low | number | 30 | Seuil bas d'humidité (`%`) — repère OMS : 30 % |
 | humidity_high | number | 50 | Seuil haut d'humidité (`%`) — repère OMS : 50 % |
+| threshold_exclude | list | aucune | Entités exclues de toutes les alertes de seuil |
 | theme | string | v2 | `v2`, `auto` ou `ha` |
 | language | string | auto | `auto`, `fr` ou `en` |

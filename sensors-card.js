@@ -3,12 +3,13 @@
  * Temperature and humidity sensors grouped by Home Assistant room.
  */
 (() => {
-  const CARD_VERSION = "1.1.0";
+  const CARD_VERSION = "1.2.0";
   const DEFAULTS = {
     title: "",
     icon: "mdi:home-thermometer-outline",
     areas: [],
     exclude: [],
+    threshold_exclude: [],
     layout: "list",
     show_header: true,
     show_humidity: true,
@@ -30,19 +31,29 @@
   const I18N = {
     fr: {
       title: "Température & humidité", temperature: "Température", humidity: "Humidité",
+      pressure: "Pression",
       other_room: "Autres capteurs", none: "Aucun capteur trouvé",
       none_hint: "Ajoutez des capteurs sensor.* avec les classes température ou humidité.",
       unavailable: "Indisponible", values: "{temperature} · {humidity}",
       battery: "Batterie", alert_low: "Valeur basse", alert_high: "Valeur haute",
       battery_low_alert: "Batterie faible", graph: "Évolution 24 h",
+      modal_title: "Détails du capteur", current: "Valeur actuelle", status: "Statut",
+      normal: "Dans les seuils", exceeded: "Seuil dépassé", excluded: "Exclu des seuils",
+      thresholds: "Seuils configurés", low: "Seuil bas", high: "Seuil haut",
+      entity: "Entité", room: "Pièce", device: "Appareil", close: "Fermer",
     },
     en: {
       title: "Temperature & humidity", temperature: "Temperature", humidity: "Humidity",
+      pressure: "Pressure",
       other_room: "Other sensors", none: "No sensors found",
       none_hint: "Add sensor.* entities with temperature or humidity device classes.",
       unavailable: "Unavailable", values: "{temperature} · {humidity}",
       battery: "Battery", alert_low: "Low value", alert_high: "High value",
       battery_low_alert: "Low battery", graph: "24-hour history",
+      modal_title: "Sensor details", current: "Current value", status: "Status",
+      normal: "Within thresholds", exceeded: "Threshold exceeded", excluded: "Excluded from thresholds",
+      thresholds: "Configured thresholds", low: "Low threshold", high: "High threshold",
+      entity: "Entity", room: "Room", device: "Device", close: "Close",
     },
   };
 
@@ -51,6 +62,7 @@
       layout: "Affichage", show_header: "Afficher l'en-tête", show_humidity: "Afficher l'humidité",
       show_device_name: "Afficher le nom de l'appareil", combine_temperature_humidity: "Regrouper température et humidité",
       show_temperature_graph: "Afficher l'évolution de la température (24 h)",
+      threshold_exclude: "Capteurs exclus des seuils",
       show_battery_alert: "Afficher l'alerte batterie", battery_low: "Seuil d'alerte batterie (%)",
       show_temperature_alert: "Afficher les alertes de température",
       temperature_low: "Température basse (°)", temperature_high: "Température haute (°)",
@@ -62,6 +74,7 @@
       layout: "Layout", show_header: "Show header", show_humidity: "Show humidity",
       show_device_name: "Show device name", combine_temperature_humidity: "Combine temperature and humidity",
       show_temperature_graph: "Show temperature history (24h)",
+      threshold_exclude: "Sensors excluded from thresholds",
       show_battery_alert: "Show battery alert", battery_low: "Battery alert threshold (%)",
       show_temperature_alert: "Show temperature alerts",
       temperature_low: "Low temperature (°)", temperature_high: "High temperature (°)",
@@ -89,45 +102,56 @@
     static getConfigForm() {
       return {
         schema: [
-          { type: "grid", name: "", schema: [
-            { name: "title", selector: { text: {} } },
-            { name: "icon", selector: { icon: {} } },
+          { type: "expandable", name: "general", title: uiLang() === "fr" ? "Général" : "General", expanded: true, schema: [
+            { type: "grid", name: "", schema: [
+              { name: "title", selector: { text: {} } },
+              { name: "icon", selector: { icon: {} } },
+            ] },
+            { name: "areas", selector: { area: { multiple: true, entity: { domain: "sensor" } } } },
+            { name: "exclude", selector: { entity: { multiple: true, filter: { domain: "sensor" } } } },
           ] },
-          { name: "areas", selector: { area: { multiple: true, entity: { domain: "sensor" } } } },
-          { name: "exclude", selector: { entity: { multiple: true, filter: { domain: "sensor" } } } },
-          { type: "grid", name: "", schema: [
-            { name: "show_header", selector: { boolean: {} } },
-            { name: "show_humidity", selector: { boolean: {} } },
-            { name: "show_device_name", selector: { boolean: {} } },
-            { name: "combine_temperature_humidity", selector: { boolean: {} } },
+          { type: "expandable", name: "display", title: uiLang() === "fr" ? "Affichage" : "Display", expanded: true, schema: [
+            { type: "grid", name: "", schema: [
+              { name: "show_header", selector: { boolean: {} } },
+              { name: "show_humidity", selector: { boolean: {} } },
+              { name: "show_device_name", selector: { boolean: {} } },
+              { name: "combine_temperature_humidity", selector: { boolean: {} } },
+            ] },
+            { name: "layout", selector: { select: { mode: "dropdown", options: [
+              { value: "list", label: "Liste" }, { value: "buttons", label: "Boutons" },
+            ] } } },
+          ] },
+          { type: "expandable", name: "graph", title: uiLang() === "fr" ? "Graphique" : "Chart", schema: [
             { name: "show_temperature_graph", selector: { boolean: {} } },
           ] },
-          { type: "grid", name: "", schema: [
+          { type: "expandable", name: "battery", title: uiLang() === "fr" ? "Alerte batterie" : "Battery alert", schema: [
             { name: "show_battery_alert", selector: { boolean: {} } },
-            { name: "battery_low", selector: { number: { min: 0, max: 100, step: 1, mode: "box", unit_of_measurement: "%" } } },
+            { name: "battery_low", visible: { field: "show_battery_alert", value: true }, selector: { number: { min: 0, max: 100, step: 1, mode: "box", unit_of_measurement: "%" } } },
           ] },
-          { type: "grid", name: "", schema: [
+          { type: "expandable", name: "temperature", title: uiLang() === "fr" ? "Seuils de température" : "Temperature thresholds", schema: [
             { name: "show_temperature_alert", selector: { boolean: {} } },
-            { name: "temperature_low", selector: { number: { min: -50, max: 100, step: 0.5, mode: "box" } } },
-            { name: "temperature_high", selector: { number: { min: -50, max: 100, step: 0.5, mode: "box" } } },
+            { name: "temperature_low", visible: { field: "show_temperature_alert", value: true }, selector: { number: { min: -50, max: 100, step: 0.5, mode: "box" } } },
+            { name: "temperature_high", visible: { field: "show_temperature_alert", value: true }, selector: { number: { min: -50, max: 100, step: 0.5, mode: "box" } } },
           ] },
-          { type: "grid", name: "", schema: [
+          { type: "expandable", name: "humidity", title: uiLang() === "fr" ? "Seuils d'humidité" : "Humidity thresholds", schema: [
             { name: "show_humidity_alert", selector: { boolean: {} } },
-            { name: "humidity_low", selector: { number: { min: 0, max: 100, step: 1, mode: "box", unit_of_measurement: "%" } } },
-            { name: "humidity_high", selector: { number: { min: 0, max: 100, step: 1, mode: "box", unit_of_measurement: "%" } } },
+            { name: "humidity_low", visible: { field: "show_humidity_alert", value: true }, selector: { number: { min: 0, max: 100, step: 1, mode: "box", unit_of_measurement: "%" } } },
+            { name: "humidity_high", visible: { field: "show_humidity_alert", value: true }, selector: { number: { min: 0, max: 100, step: 1, mode: "box", unit_of_measurement: "%" } } },
           ] },
-          { name: "layout", selector: { select: { mode: "dropdown", options: [
-            { value: "list", label: "Liste" }, { value: "buttons", label: "Boutons" },
-          ] } } },
-          { name: "theme", selector: { select: { mode: "dropdown", options: [
-            { value: "v2", label: "Bleu nuit (style MyElectricalData)" },
-            { value: "auto", label: "Bleu nuit, clair si Home Assistant est en mode clair" },
-            { value: "ha", label: "Thème de Home Assistant" },
-          ] } } },
-          { name: "language", selector: { select: { mode: "dropdown", options: [
-            { value: "auto", label: "Langue de Home Assistant" },
-            { value: "fr", label: "Français" }, { value: "en", label: "English" },
-          ] } } },
+          { type: "expandable", name: "threshold_exclusions", title: uiLang() === "fr" ? "Exceptions des seuils" : "Threshold exceptions", schema: [
+            { name: "threshold_exclude", selector: { entity: { multiple: true, filter: { domain: "sensor" } } } },
+          ] },
+          { type: "expandable", name: "appearance", title: uiLang() === "fr" ? "Thème et langue" : "Theme and language", schema: [
+            { name: "theme", selector: { select: { mode: "dropdown", options: [
+              { value: "v2", label: "Bleu nuit (style MyElectricalData)" },
+              { value: "auto", label: "Bleu nuit, clair si Home Assistant est en mode clair" },
+              { value: "ha", label: "Thème de Home Assistant" },
+            ] } } },
+            { name: "language", selector: { select: { mode: "dropdown", options: [
+              { value: "auto", label: "Langue de Home Assistant" },
+              { value: "fr", label: "Français" }, { value: "en", label: "English" },
+            ] } } },
+          ] },
         ],
         computeLabel: (s) => (EDITOR_LABELS[uiLang()] || EDITOR_LABELS.fr)[s.name] || s.name,
       };
@@ -135,7 +159,7 @@
 
     setConfig(config) {
       this._config = { ...DEFAULTS, ...(config || {}) };
-      for (const k of ["areas", "exclude"]) {
+      for (const k of ["areas", "exclude", "threshold_exclude"]) {
         const v = this._config[k];
         this._config[k] = Array.isArray(v) ? v : v ? [v] : [];
       }
@@ -173,9 +197,11 @@
       const dc = state.attributes?.device_class;
       if (dc === "temperature") return "temperature";
       if (dc === "humidity") return "humidity";
+      if (dc === "atmospheric_pressure" || dc === "pressure") return "pressure";
       if (dc === "battery" || /battery|batterie/i.test(state.attributes?.friendly_name || id)) return "battery";
       const u = String(state.attributes?.unit_of_measurement || "").trim();
       if (u === "%" && /humid/i.test(state.attributes?.friendly_name || id)) return "humidity";
+      if (/hpa|kpa|mbar|bar|inHg|mmHg/i.test(u)) return "pressure";
       if (/°|°C|°F|K|Celsius|Fahrenheit/.test(u)) return "temperature";
       return null;
     }
@@ -201,6 +227,7 @@
         if (!id.startsWith("sensor.") || exclude.has(id) || !this._visible(id)) continue;
         const kind = this._sensorKind(id, state);
         if (!kind) continue;
+        if (!["temperature", "humidity", "pressure", "battery"].includes(kind)) continue;
         const area = this._areaOf(id) || "";
         if (only.size && !only.has(area)) continue;
         if (!groups.has(area)) groups.set(area, []);
@@ -231,7 +258,9 @@
       if (["unknown", "unavailable"].includes(state.state)) return this._t().unavailable;
       const unit = sensor.kind === "humidity"
         ? (state.attributes?.unit_of_measurement || "%")
-        : (state.attributes?.unit_of_measurement || "°");
+        : sensor.kind === "pressure"
+          ? (state.attributes?.unit_of_measurement || "hPa")
+          : (state.attributes?.unit_of_measurement || "°");
       const n = Number(state.state);
       if (Number.isFinite(n)) {
         const decimals = sensor.kind === "temperature" && n % 1 !== 0 ? 1 : 0;
@@ -252,6 +281,7 @@
     _sensorAlert(sensor) {
       if (!sensor) return "";
       const c = this._config;
+      if (c.threshold_exclude?.includes(sensor.id)) return "";
       const n = this._numeric(sensor);
       if (n === null) return "";
       const T = this._t();
@@ -285,7 +315,7 @@
 
         let battery = null;
         if (deviceId) battery = batteries.find((s) => this._deviceId(s) === deviceId);
-        pairs.push({ temperature, humidity: humidity || null, battery: battery || null });
+        pairs.push({ temperature, humidity: humidity || null, pressure: null, battery: battery || null });
       }
 
       const pairedTemperatureIds = new Set(pairs.map((p) => p.temperature?.id).filter(Boolean));
@@ -294,42 +324,46 @@
         if (sensor.kind === "temperature" && pairedTemperatureIds.has(sensor.id)) continue;
         if (sensor.kind === "humidity" && pairedHumidityIds.has(sensor.id)) continue;
         if (sensor.kind === "battery") continue;
-        pairs.push({ temperature: sensor.kind === "temperature" ? sensor : null, humidity: sensor.kind === "humidity" ? sensor : null, battery: null });
+        pairs.push({
+          temperature: sensor.kind === "temperature" ? sensor : null,
+          humidity: sensor.kind === "humidity" ? sensor : null,
+          pressure: sensor.kind === "pressure" ? sensor : null,
+          battery: null,
+        });
       }
 
       const attachedBatteries = new Set();
       for (const battery of batteries) {
         const deviceId = this._deviceId(battery);
         const pair = pairs.find((p) => (p.temperature && this._deviceId(p.temperature) === deviceId) ||
-          (p.humidity && this._deviceId(p.humidity) === deviceId));
+          (p.humidity && this._deviceId(p.humidity) === deviceId) ||
+          (p.pressure && this._deviceId(p.pressure) === deviceId));
         if (pair) {
           pair.battery = battery;
           attachedBatteries.add(battery.id);
         }
       }
       for (const battery of batteries) {
-        if (!attachedBatteries.has(battery.id)) pairs.push({ temperature: null, humidity: null, battery });
+        if (!attachedBatteries.has(battery.id)) pairs.push({ temperature: null, humidity: null, pressure: null, battery });
       }
       return pairs;
     }
 
     _batteryBadge(pair) {
-      if (!pair?.battery) return "";
-      const alert = this._sensorAlert(pair.battery);
-      if (!alert) return "";
-      return `<small class="lc-battery-alert"><ha-icon icon="mdi:battery-alert"></ha-icon>${esc(alert)}</small>`;
+      return "";
     }
 
     _combinedTile(pair) {
       const T = this._t();
       const temperature = pair.temperature;
       const humidity = pair.humidity;
-      const main = temperature || humidity;
+      const pressure = pair.pressure;
+      const main = temperature || humidity || pressure;
       if (!main) {
         if (!pair.battery) return "";
         const batteryAlert = this._sensorAlert(pair.battery);
         const name = this._config.show_device_name === false ? "" : this._name(pair.battery.id, pair.battery.state);
-        return `<button class="lc-sensor lc-combined${batteryAlert ? " lc-alert" : ""}" data-act="info" data-id="${esc(pair.battery.id)}">
+        return `<button class="lc-sensor lc-combined${batteryAlert ? " lc-alert" : ""}" data-act="info" data-ids="${esc(pair.battery.id)}">
           ${name ? `<b class="lc-combined-name">${esc(name)}</b>` : ""}
           <small>${esc(T.battery)}</small><strong>${esc(this._value(pair.battery))}</strong>
           ${this._batteryBadge(pair)}
@@ -339,13 +373,13 @@
       const tempAlert = temperature ? this._sensorAlert(temperature) : "";
       const humidAlert = humidity ? this._sensorAlert(humidity) : "";
       const alert = tempAlert || humidAlert;
-      return `<button class="lc-sensor lc-combined${alert ? " lc-alert" : ""}" data-act="info" data-id="${esc(main.id)}">
+      const pairIds = [temperature?.id, humidity?.id, pair.pressure?.id, pair.battery?.id].filter(Boolean).join(",");
+      return `<button class="lc-sensor lc-combined${alert ? " lc-alert" : ""}" data-act="info" data-ids="${esc(pairIds)}">
         ${name ? `<b class="lc-combined-name">${esc(name)}</b>` : ""}
         ${temperature ? `<span class="lc-combined-value"><ha-icon icon="mdi:thermometer"></ha-icon><small>${esc(T.temperature)}</small><strong>${esc(this._value(temperature))}</strong></span>` : ""}
         ${temperature && this._config.show_temperature_graph ? this._sparkline(temperature) : ""}
         ${humidity ? `<span class="lc-combined-value"><ha-icon icon="mdi:water-percent"></ha-icon><small>${esc(T.humidity)}</small><strong>${esc(this._value(humidity))}</strong></span>` : ""}
-        ${tempAlert ? `<small class="lc-alert-label">${esc(tempAlert)}</small>` : ""}
-        ${humidAlert ? `<small class="lc-alert-label">${esc(humidAlert)}</small>` : ""}
+        ${pressure ? `<span class="lc-combined-value"><ha-icon icon="mdi:gauge"></ha-icon><small>${esc(T.pressure)}</small><strong>${esc(this._value(pressure))}</strong></span>` : ""}
         ${this._batteryBadge(pair)}
       </button>`;
     }
@@ -354,12 +388,13 @@
       const T = this._t();
       const temperature = pair.temperature;
       const humidity = pair.humidity;
-      const main = temperature || humidity;
+      const pressure = pair.pressure;
+      const main = temperature || humidity || pressure;
       if (!main) {
         if (!pair.battery) return "";
         const batteryAlert = this._sensorAlert(pair.battery);
         const name = this._config.show_device_name === false ? "" : this._name(pair.battery.id, pair.battery.state);
-        return `<button class="lc-row lc-combined-row${batteryAlert ? " lc-alert" : ""}" data-act="info" data-id="${esc(pair.battery.id)}">
+        return `<button class="lc-row lc-combined-row${batteryAlert ? " lc-alert" : ""}" data-act="info" data-ids="${esc(pair.battery.id)}">
           <span class="lc-icon"><ha-icon icon="mdi:battery"></ha-icon></span>
           ${name ? `<span class="lc-name"><b>${esc(name)}</b><small>${esc(T.battery)}</small></span>` : `<span class="lc-name"><small>${esc(T.battery)}</small></span>`}
           <strong>${esc(this._value(pair.battery))}</strong>${this._batteryBadge(pair)}
@@ -369,16 +404,16 @@
       const tempAlert = temperature ? this._sensorAlert(temperature) : "";
       const humidAlert = humidity ? this._sensorAlert(humidity) : "";
       const alert = tempAlert || humidAlert;
-      return `<button class="lc-row lc-combined-row${alert ? " lc-alert" : ""}" data-act="info" data-id="${esc(main.id)}">
+      const pairIds = [temperature?.id, humidity?.id, pair.pressure?.id, pair.battery?.id].filter(Boolean).join(",");
+      return `<button class="lc-row lc-combined-row${alert ? " lc-alert" : ""}" data-act="info" data-ids="${esc(pairIds)}">
         <span class="lc-icon"><ha-icon icon="mdi:home-thermometer"></ha-icon></span>
         <span class="lc-name">${name ? `<b>${esc(name)}</b>` : ""}</span>
         <span class="lc-combined-values">
           ${temperature ? `<span><small>${esc(T.temperature)}</small><strong>${esc(this._value(temperature))}</strong></span>` : ""}
           ${temperature && this._config.show_temperature_graph ? this._sparkline(temperature) : ""}
           ${humidity ? `<span><small>${esc(T.humidity)}</small><strong>${esc(this._value(humidity))}</strong></span>` : ""}
+          ${pressure ? `<span><small>${esc(T.pressure)}</small><strong>${esc(this._value(pressure))}</strong></span>` : ""}
         </span>
-        ${tempAlert ? `<small class="lc-alert-label">${esc(tempAlert)}</small>` : ""}
-        ${humidAlert ? `<small class="lc-alert-label">${esc(humidAlert)}</small>` : ""}
         ${this._batteryBadge(pair)}
       </button>`;
     }
@@ -386,8 +421,8 @@
     _sensorTile(sensor) {
       const T = this._t();
       const name = this._config.show_device_name === false ? "" : this._name(sensor.id, sensor.state);
-      const label = sensor.kind === "temperature" ? T.temperature : sensor.kind === "battery" ? T.battery : T.humidity;
-      const icon = sensor.kind === "temperature" ? "mdi:thermometer" : sensor.kind === "battery" ? "mdi:battery" : "mdi:water-percent";
+      const label = sensor.kind === "temperature" ? T.temperature : sensor.kind === "pressure" ? T.pressure : sensor.kind === "battery" ? T.battery : T.humidity;
+      const icon = sensor.kind === "temperature" ? "mdi:thermometer" : sensor.kind === "pressure" ? "mdi:gauge" : sensor.kind === "battery" ? "mdi:battery" : "mdi:water-percent";
       const unavailable = ["unknown", "unavailable"].includes(sensor.state.state);
       const alert = this._sensorAlert(sensor);
       return `<button class="lc-sensor${unavailable ? " na" : ""}${alert ? " lc-alert" : ""}" data-act="info" data-id="${esc(sensor.id)}">
@@ -395,7 +430,6 @@
         <span class="lc-label">${esc(label)}</span>
         ${name ? `<b>${esc(name)}</b>` : ""}
         <strong>${esc(this._value(sensor))}</strong>
-        ${alert ? `<small class="lc-alert-label">${esc(alert)}</small>` : ""}
       </button>`;
     }
 
@@ -404,7 +438,10 @@
       const sensors = c.show_humidity
         ? room.sensors
         : room.sensors.filter((s) => s.kind !== "humidity");
-      const visibleSensors = c.show_battery_alert ? sensors : sensors.filter((s) => s.kind !== "battery");
+      const allowedSensors = sensors.filter((s) => ["temperature", "humidity", "pressure"].includes(s.kind));
+      const visibleSensors = c.show_battery_alert
+        ? [...allowedSensors, ...sensors.filter((s) => s.kind === "battery")]
+        : allowedSensors;
       if (!visibleSensors.length) return "";
       const combined = c.combine_temperature_humidity ? this._pairSensors(visibleSensors) : null;
       const content = c.layout === "buttons"
@@ -419,14 +456,14 @@
     _sensorRow(sensor) {
       const T = this._t();
       const name = this._config.show_device_name === false ? "" : this._name(sensor.id, sensor.state);
-      const label = sensor.kind === "temperature" ? T.temperature : sensor.kind === "battery" ? T.battery : T.humidity;
-      const icon = sensor.kind === "temperature" ? "mdi:thermometer" : sensor.kind === "battery" ? "mdi:battery" : "mdi:water-percent";
+      const label = sensor.kind === "temperature" ? T.temperature : sensor.kind === "pressure" ? T.pressure : sensor.kind === "battery" ? T.battery : T.humidity;
+      const icon = sensor.kind === "temperature" ? "mdi:thermometer" : sensor.kind === "pressure" ? "mdi:gauge" : sensor.kind === "battery" ? "mdi:battery" : "mdi:water-percent";
       const unavailable = ["unknown", "unavailable"].includes(sensor.state.state);
       const alert = this._sensorAlert(sensor);
       return `<button class="lc-row${unavailable ? " na" : ""}${alert ? " lc-alert" : ""}" data-act="info" data-id="${esc(sensor.id)}">
         <span class="lc-icon"><ha-icon icon="${icon}"></ha-icon></span>
         <span class="lc-name">${name ? `<b>${esc(name)}</b>` : ""}<small>${esc(label)}</small></span>
-        <span class="lc-values"><strong>${esc(this._value(sensor))}</strong>${alert ? `<small class="lc-alert-label">${esc(alert)}</small>` : ""}</span>
+        <span class="lc-values"><strong>${esc(this._value(sensor))}</strong></span>
       </button>`;
     }
 
@@ -470,6 +507,66 @@
       return `<svg class="lc-sparkline" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(this._t().graph)}" preserveAspectRatio="none"><polyline points="${coords}" fill="none" vector-effect="non-scaling-stroke"></polyline></svg>`;
     }
 
+    _modalSensor(sensor) {
+      const T = this._t();
+      const c = this._config;
+      const state = sensor.state;
+      const name = this._name(sensor.id, state);
+      const areaId = this._areaOf(sensor.id);
+      const area = this._hass.areas?.[areaId]?.name || T.other_room;
+      const kindLabel = sensor.kind === "temperature" ? T.temperature :
+        sensor.kind === "humidity" ? T.humidity :
+        sensor.kind === "pressure" ? T.pressure : T.battery;
+      const alert = this._sensorAlert(sensor);
+      const excluded = c.threshold_exclude?.includes(sensor.id);
+      let thresholds = "";
+      if (sensor.kind === "temperature" && c.show_temperature_alert) {
+        thresholds = `<div class="lc-modal-detail"><span>${esc(T.low)}</span><b>${esc(c.temperature_low)}°</b></div>
+          <div class="lc-modal-detail"><span>${esc(T.high)}</span><b>${esc(c.temperature_high)}°</b></div>`;
+      } else if (sensor.kind === "humidity" && c.show_humidity_alert) {
+        thresholds = `<div class="lc-modal-detail"><span>${esc(T.low)}</span><b>${esc(c.humidity_low)}%</b></div>
+          <div class="lc-modal-detail"><span>${esc(T.high)}</span><b>${esc(c.humidity_high)}%</b></div>
+          <div class="lc-modal-note">${esc(this._config.language === "en" ? "WHO indoor comfort reference: 30-50%" : "Repère OMS pour l'intérieur : 30-50 %")}</div>`;
+      } else if (sensor.kind === "battery" && c.show_battery_alert) {
+        thresholds = `<div class="lc-modal-detail"><span>${esc(T.battery_low_alert)}</span><b>≤ ${esc(c.battery_low)}%</b></div>`;
+      }
+      const status = excluded ? T.excluded : alert ? T.exceeded : c.threshold_exclude?.includes(sensor.id) ? T.excluded : T.normal;
+      return `<section class="lc-modal-sensor">
+        <div class="lc-modal-sensor-head"><span class="lc-icon"><ha-icon icon="${sensor.kind === "temperature" ? "mdi:thermometer" : sensor.kind === "humidity" ? "mdi:water-percent" : sensor.kind === "pressure" ? "mdi:gauge" : "mdi:battery"}"></ha-icon></span>
+          <div><small>${esc(kindLabel)}</small><b>${esc(name)}</b></div><strong>${esc(this._value(sensor))}</strong></div>
+        <div class="lc-modal-grid">
+          <div class="lc-modal-detail"><span>${esc(T.current)}</span><b>${esc(this._value(sensor))}</b></div>
+          <div class="lc-modal-detail"><span>${esc(T.status)}</span><b class="${alert ? "lc-modal-bad" : excluded ? "lc-modal-muted" : "lc-modal-good"}">${esc(status)}</b></div>
+          <div class="lc-modal-detail"><span>${esc(T.entity)}</span><b>${esc(sensor.id)}</b></div>
+          <div class="lc-modal-detail"><span>${esc(T.room)}</span><b>${esc(area)}</b></div>
+        </div>
+        ${thresholds ? `<div class="lc-modal-thresholds"><h3>${esc(T.thresholds)}</h3>${thresholds}</div>` : ""}
+      </section>`;
+    }
+
+    _openModal(ids) {
+      const idList = [...new Set(String(ids || "").split(",").map((id) => id.trim()).filter(Boolean))];
+      if (!idList.length) return;
+      const sensors = idList.map((id) => {
+        const state = this._hass.states[id];
+        if (!state) return null;
+        const kind = this._sensorKind(id, state);
+        return kind ? { id, kind, state } : null;
+      }).filter(Boolean);
+      if (!sensors.length) return;
+      const old = this.shadowRoot.querySelector(".lc-modal-backdrop");
+      if (old) old.remove();
+      const modal = document.createElement("div");
+      modal.className = "lc-modal-backdrop";
+      modal.innerHTML = `<div class="lc-modal" role="dialog" aria-modal="true" aria-label="${esc(this._t().modal_title)}">
+        <div class="lc-modal-header"><h2>${esc(this._t().modal_title)}</h2><button type="button" data-modal-close aria-label="${esc(this._t().close)}"><ha-icon icon="mdi:close"></ha-icon></button></div>
+        <div class="lc-modal-content">${sensors.map((sensor) => this._modalSensor(sensor)).join("")}</div>
+      </div>`;
+      this.shadowRoot.append(modal);
+      modal.querySelector("[data-modal-close]").addEventListener("click", () => modal.remove());
+      modal.addEventListener("click", (event) => { if (event.target === modal) modal.remove(); });
+    }
+
     _render() {
       if (!this._config || !this._hass || !this.shadowRoot) return;
       const T = this._t();
@@ -490,9 +587,7 @@
       this.shadowRoot.innerHTML = `${STYLE}<ha-card class="${this._themeClass()}">${head}<div class="lc-rooms">${body}</div></ha-card>`;
       this.shadowRoot.querySelectorAll("[data-act=info]").forEach((el) => {
         el.addEventListener("click", () => {
-          const ev = new Event("hass-more-info", { bubbles: true, composed: true });
-          ev.detail = { entityId: el.dataset.id };
-          this.dispatchEvent(ev);
+          this._openModal(el.dataset.ids || el.dataset.id);
         });
       });
     }
@@ -540,6 +635,29 @@ header { display:flex; align-items:center; gap:12px; padding:14px 16px 8px; }
   color:#ff6659; font-weight:700; }.lc-battery-alert ha-icon { --mdc-icon-size:16px; }
 .lc-sparkline { display:block; width:88px; height:26px; stroke:var(--med-accent); stroke-width:2; }
 .lc-sparkline-loading { border-bottom:1px dashed var(--med-muted); opacity:.5; }
+.lc-modal-backdrop { position:fixed; z-index:9999; inset:0; display:grid; place-items:center; padding:18px;
+  background:rgba(0,0,0,.55); backdrop-filter:blur(4px); }
+.lc-modal { width:min(560px,100%); max-height:min(720px,calc(100vh - 36px)); overflow:auto;
+  border:1px solid var(--med-line); border-radius:18px; background:var(--med-bg); color:var(--med-text);
+  box-shadow:0 18px 50px rgba(0,0,0,.35); }
+.lc-modal-header { display:flex; align-items:center; justify-content:space-between; padding:14px 16px;
+  border-bottom:1px solid var(--med-line); }.lc-modal-header h2 { margin:0; font-size:1.1rem; }
+.lc-modal-header button { width:36px; height:36px; display:grid; place-items:center; border:0; border-radius:50%;
+  background:var(--med-surface); color:var(--med-text); cursor:pointer; }
+.lc-modal-content { display:flex; flex-direction:column; gap:10px; padding:12px; }
+.lc-modal-sensor { border:1px solid var(--med-line); border-radius:14px; background:var(--med-surface); overflow:hidden; }
+.lc-modal-sensor-head { display:flex; align-items:center; gap:10px; padding:12px; border-bottom:1px solid var(--med-line); }
+.lc-modal-sensor-head div { display:flex; flex:1; flex-direction:column; min-width:0; }
+.lc-modal-sensor-head div b { overflow:hidden; text-overflow:ellipsis; }.lc-modal-sensor-head small,
+.lc-modal-detail span { color:var(--med-muted); }.lc-modal-sensor-head strong { font-size:1.15rem; }
+.lc-modal-grid { display:grid; grid-template-columns:1fr 1fr; }.lc-modal-detail { display:flex; flex-direction:column;
+  gap:3px; min-width:0; padding:10px 12px; }.lc-modal-detail b { overflow-wrap:anywhere; }
+.lc-modal-thresholds { display:grid; grid-template-columns:1fr 1fr; border-top:1px solid var(--med-line); }
+.lc-modal-thresholds h3 { grid-column:1/-1; margin:0; padding:10px 12px 4px; font-size:.82rem; color:var(--med-muted); }
+.lc-modal-note { grid-column:1/-1; padding:4px 12px 10px; color:var(--med-muted); font-size:.78rem; }
+.lc-modal-bad { color:#ff6659; }.lc-modal-good { color:#45d483; }.lc-modal-muted { color:var(--med-muted); }
+@media(max-width:520px){.lc-modal-grid,.lc-modal-thresholds{grid-template-columns:1fr}}
+.lc-modal-thresholds h3{grid-column:1/-1}
 .empty { display:flex; flex-direction:column; gap:6px; padding:8px 4px 4px; }.empty span { color:var(--med-muted); }
 </style>`;
 
