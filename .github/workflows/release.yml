@@ -5,7 +5,7 @@ name: Contrôle et release
 # pas encore. Une version avec un tiret (0.2.0-beta) sort en pré-release.
 # Lancement manuel avec « refaire_release » : supprime la release et le tag de la
 # version courante puis les recrée sur le commit lancé.
-# Pas de fichier joint à la release : HACS prend alors volets-card.js dans
+# Pas de fichier joint à la release : HACS prend alors sensors-card.js dans
 # le dépôt au tag de la version (le téléchargement des fichiers joints échoue dans HACS).
 
 on:
@@ -34,11 +34,11 @@ jobs:
         with:
           node-version: 20
       - name: Syntaxe JavaScript
-        run: node --check volets-card.js
+        run: node --check sensors-card.js
       - name: Version de la carte
         id: v
         run: |
-          v=$(grep -oP 'CARD_VERSION = "\K[^"]+' volets-card.js)
+          v=$(grep -oP 'CARD_VERSION = "\K[^"]+' sensors-card.js)
           [ -n "$v" ] || { echo "::error::CARD_VERSION introuvable"; exit 1; }
           echo "Version de la carte : $v"
           echo "version=$v" >> "$GITHUB_OUTPUT"
@@ -91,6 +91,6 @@ jobs:
         with:
           tag_name: v${{ env.VERSION }}
           target_commitish: ${{ github.sha }}
-          name: Carte Volets ${{ env.VERSION }}
+          name: Carte Température & Humidité ${{ env.VERSION }}
           body_path: release-notes.md
           prerelease: ${{ contains(env.VERSION, '-') }}

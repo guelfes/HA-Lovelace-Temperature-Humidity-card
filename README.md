@@ -1,6 +1,6 @@
 # Carte Température & Humidité
 
-Une carte Lovelace pour afficher les capteurs de température et d'humidité de Home Assistant, dans le style de [HA-Lovelace-Volet-card](https://github.com/guelfes/HA-Lovelace-Volet-card).
+Une carte Lovelace pour afficher les capteurs de température et d'humidité de Home Assistant.
 
 ## Fonctionnalités
 
