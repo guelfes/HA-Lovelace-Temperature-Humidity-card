@@ -2,6 +2,8 @@
 
 Une carte Lovelace pour afficher les capteurs de température et d'humidité de Home Assistant.
 
+![Apercu de la carte Temperature & Humidité](images/sensors-card-preview.svg)
+
 ## Fonctionnalités
 
 - Découverte automatique des entités `sensor.*`
