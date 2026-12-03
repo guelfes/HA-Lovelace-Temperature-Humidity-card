@@ -3,7 +3,7 @@
  * Temperature and humidity sensors grouped by Home Assistant room.
  */
 (() => {
-  const CARD_VERSION = "1.2.11";
+  const CARD_VERSION = "1.2.12";
   const DEFAULTS = {
     title: "",
     icon: "mdi:home-thermometer-outline",
@@ -873,16 +873,15 @@ header { display:flex; align-items:center; gap:12px; padding:14px 16px 8px; }
 .lc-row:hover { border-color:var(--med-accent); }.lc-row.na { opacity:.55; }.lc-icon { width:38px; height:38px; display:grid;
   place-items:center; border-radius:50%; background:color-mix(in srgb,var(--med-text) 8%,transparent); }.lc-icon ha-icon {
   --mdc-icon-size:21px; color:var(--lc-warm); }.lc-name { flex:1; min-width:0; display:flex; flex-direction:column; text-align:left;
-  }.lc-name b { width:100%; overflow:hidden; white-space:nowrap; }.lc-name small { color:var(--med-muted); }
- @keyframes lc-name-scroll { 0%,20% { text-indent:0; } 70%,100% { text-indent:-70%; } }
- .lc-row:hover .lc-name b, .lc-sensor:hover b, .lc-combined-name { text-overflow:clip; }
- .lc-row:hover .lc-name b, .lc-sensor:hover b { animation:lc-name-scroll 5s linear infinite alternate; }
+  }.lc-name b { width:100%; overflow:visible; white-space:normal; overflow-wrap:anywhere; line-height:1.15; }.lc-name small { color:var(--med-muted); }
+ .lc-combined-row .lc-name { flex:0 1 42%; }
+ .lc-combined-row .lc-combined-values { flex:1; justify-content:flex-end; min-width:0; }
 .lc-row strong { font-size:1rem; font-variant-numeric:tabular-nums; }.lc-grid { display:grid;
   grid-template-columns:repeat(auto-fill,minmax(118px,1fr)); gap:8px; }.lc-sensor { min-height:96px; display:flex;
   flex-direction:column; align-items:center; justify-content:center; gap:5px; border:1px solid var(--med-line);
   border-radius:14px; background:var(--med-surface); color:var(--med-text); padding:10px 8px; cursor:pointer; }
 .lc-sensor:hover { border-color:var(--med-accent); }.lc-sensor ha-icon { --mdc-icon-size:26px; color:var(--lc-warm); }
-.lc-sensor b { max-width:100%; overflow:hidden; text-overflow:clip; white-space:nowrap; font-size:.84rem; }
+.lc-sensor b { max-width:100%; overflow:visible; text-overflow:clip; white-space:normal; overflow-wrap:anywhere; line-height:1.15; text-align:center; font-size:.84rem; }
 .lc-sensor strong { font-size:1.1rem; }.lc-label { font-size:.72rem; color:var(--med-muted); }.lc-sensor.na { opacity:.55; }
 .lc-values { display:flex; flex-direction:column; align-items:flex-end; gap:2px; }.lc-alert { border-color:#e53935 !important;
   box-shadow:0 0 0 1px color-mix(in srgb,#e53935 35%,transparent); }.lc-alert-label { color:#ff6659; font-weight:700;
@@ -910,9 +909,9 @@ header { display:flex; align-items:center; gap:12px; padding:14px 16px 8px; }
   background:var(--med-surface); color:var(--med-text); cursor:pointer; }
 .lc-modal-content { display:flex; flex-direction:column; gap:10px; padding:12px; }
 .lc-modal-sensor { border:1px solid var(--med-line); border-radius:14px; background:var(--med-surface); overflow:hidden; }
-.lc-modal-sensor-head { display:flex; align-items:center; gap:10px; padding:12px; border-bottom:1px solid var(--med-line); }
+.lc-modal-sensor-head { display:grid; grid-template-columns:38px minmax(0,1fr) auto; align-items:center; gap:10px; padding:12px; border-bottom:1px solid var(--med-line); }
 .lc-modal-sensor-head div { display:flex; flex:1; flex-direction:column; min-width:0; }
-.lc-modal-sensor-head div b { overflow:visible; text-overflow:clip; white-space:normal; overflow-wrap:anywhere; }.lc-modal-sensor-head small,
+.lc-modal-sensor-head div b { overflow:visible; text-overflow:clip; white-space:normal; overflow-wrap:anywhere; line-height:1.18; }.lc-modal-sensor-head small,
 .lc-modal-detail span { color:var(--med-muted); }.lc-modal-sensor-head strong { font-size:1.15rem; }
 .lc-modal-history { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 12px;
   border-bottom:1px solid var(--med-line); color:var(--med-muted); }
@@ -932,7 +931,7 @@ header { display:flex; align-items:center; gap:12px; padding:14px 16px 8px; }
 .lc-modal-thresholds h3 { grid-column:1/-1; margin:0; padding:10px 12px 4px; font-size:.82rem; color:var(--med-muted); }
 .lc-modal-note { grid-column:1/-1; padding:4px 12px 10px; color:var(--med-muted); font-size:.78rem; }
 .lc-modal-bad { color:#ff6659; }.lc-modal-good { color:#45d483; }.lc-modal-muted { color:var(--med-muted); }
-@media(max-width:520px){.lc-modal-grid,.lc-modal-thresholds{grid-template-columns:1fr}}
+@media(max-width:520px){.lc-modal-grid,.lc-modal-thresholds{grid-template-columns:1fr}.lc-modal-sensor-head{grid-template-columns:38px minmax(0,1fr) auto}}
 .lc-modal-thresholds h3{grid-column:1/-1}
 .empty { display:flex; flex-direction:column; gap:6px; padding:8px 4px 4px; }.empty span { color:var(--med-muted); }
 </style>`;
