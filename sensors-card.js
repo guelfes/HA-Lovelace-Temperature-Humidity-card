@@ -3,7 +3,7 @@
  * Temperature and humidity sensors grouped by Home Assistant room.
  */
 (() => {
-  const CARD_VERSION = "1.2.6";
+  const CARD_VERSION = "1.2.7";
   const DEFAULTS = {
     title: "",
     icon: "mdi:home-thermometer-outline",
@@ -573,7 +573,9 @@
         <span class="lc-label">${esc(label)}</span>
         ${name ? `<b>${esc(name)}</b>` : ""}
         <strong>${esc(this._value(sensor))}</strong>
-        ${sensor.kind === "temperature" && this._config.show_temperature_graph ? this._sparkline(sensor) : ""}
+        ${sensor.kind === "temperature" && this._config.show_temperature_graph
+          ? `<span class="lc-sensor-history">${this._sparkline(sensor)}</span>`
+          : ""}
       </button>`;
     }
 
@@ -608,7 +610,9 @@
         <span class="lc-icon"><ha-icon icon="${icon}"></ha-icon></span>
         <span class="lc-name">${name ? `<b>${esc(name)}</b>` : ""}<small>${esc(label)}</small></span>
         <span class="lc-values"><strong>${esc(this._value(sensor))}</strong></span>
-        ${sensor.kind === "temperature" && this._config.show_temperature_graph ? this._sparkline(sensor) : ""}
+        ${sensor.kind === "temperature" && this._config.show_temperature_graph
+          ? `<span class="lc-sensor-history">${this._sparkline(sensor)}</span>`
+          : ""}
       </button>`;
     }
 
@@ -797,6 +801,9 @@ header { display:flex; align-items:center; gap:12px; padding:14px 16px 8px; }
   color:#ff6659; font-weight:700; }.lc-battery-alert ha-icon { --mdc-icon-size:16px; }
 .lc-sparkline { display:block; width:88px; height:26px; stroke:var(--med-accent); stroke-width:2; }
 .lc-sparkline-loading { border-bottom:1px dashed var(--med-muted); opacity:.5; }
+.lc-sensor-history { display:flex; width:100%; min-height:26px; align-items:center; justify-content:center; }
+.lc-sensor-history .lc-sparkline { width:min(88px,100%); }
+.lc-row .lc-sensor-history { width:88px; flex:0 0 88px; }
 .lc-modal-backdrop { position:fixed; z-index:9999; inset:0; display:grid; place-items:center; padding:18px;
   background:rgba(0,0,0,.55); backdrop-filter:blur(4px); }
 .lc-modal { width:min(560px,100%); max-height:min(720px,calc(100vh - 36px)); overflow:auto;
