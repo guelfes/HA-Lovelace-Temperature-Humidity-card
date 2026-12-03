@@ -3,7 +3,7 @@
  * Temperature and humidity sensors grouped by Home Assistant room.
  */
 (() => {
-  const CARD_VERSION = "1.2.5";
+  const CARD_VERSION = "1.2.6";
   const DEFAULTS = {
     title: "",
     icon: "mdi:home-thermometer-outline",
@@ -399,7 +399,9 @@
         ? (state.attributes?.unit_of_measurement || "%")
         : sensor.kind === "pressure"
           ? (state.attributes?.unit_of_measurement || "hPa")
-          : (state.attributes?.unit_of_measurement || "°");
+          : sensor.kind === "battery"
+            ? (state.attributes?.unit_of_measurement || "%")
+            : (state.attributes?.unit_of_measurement || "°");
       const n = Number(state.state);
       if (Number.isFinite(n)) {
         const decimals = sensor.kind === "temperature" && n % 1 !== 0 ? 1 : 0;
@@ -519,6 +521,7 @@
         ${temperature && this._config.show_temperature_graph ? this._sparkline(temperature) : ""}
         ${humidity ? `<span class="lc-combined-value"><ha-icon icon="mdi:water-percent"></ha-icon><small>${esc(T.humidity)}</small><strong>${esc(this._value(humidity))}</strong></span>` : ""}
         ${pressure ? `<span class="lc-combined-value"><ha-icon icon="mdi:gauge"></ha-icon><small>${esc(T.pressure)}</small><strong>${esc(this._value(pressure))}</strong></span>` : ""}
+        ${pair.battery ? `<span class="lc-combined-value"><ha-icon icon="mdi:battery"></ha-icon><small>${esc(T.battery)}</small><strong>${esc(this._value(pair.battery))}</strong></span>` : ""}
         ${this._batteryBadge(pair)}
       </button>`;
     }
@@ -552,6 +555,7 @@
           ${temperature && this._config.show_temperature_graph ? this._sparkline(temperature) : ""}
           ${humidity ? `<span><small>${esc(T.humidity)}</small><strong>${esc(this._value(humidity))}</strong></span>` : ""}
           ${pressure ? `<span><small>${esc(T.pressure)}</small><strong>${esc(this._value(pressure))}</strong></span>` : ""}
+          ${pair.battery ? `<span><small>${esc(T.battery)}</small><strong>${esc(this._value(pair.battery))}</strong></span>` : ""}
         </span>
         ${this._batteryBadge(pair)}
       </button>`;
@@ -569,6 +573,7 @@
         <span class="lc-label">${esc(label)}</span>
         ${name ? `<b>${esc(name)}</b>` : ""}
         <strong>${esc(this._value(sensor))}</strong>
+        ${sensor.kind === "temperature" && this._config.show_temperature_graph ? this._sparkline(sensor) : ""}
       </button>`;
     }
 
@@ -603,6 +608,7 @@
         <span class="lc-icon"><ha-icon icon="${icon}"></ha-icon></span>
         <span class="lc-name">${name ? `<b>${esc(name)}</b>` : ""}<small>${esc(label)}</small></span>
         <span class="lc-values"><strong>${esc(this._value(sensor))}</strong></span>
+        ${sensor.kind === "temperature" && this._config.show_temperature_graph ? this._sparkline(sensor) : ""}
       </button>`;
     }
 
@@ -673,6 +679,8 @@
       return `<section class="lc-modal-sensor">
         <div class="lc-modal-sensor-head"><span class="lc-icon"><ha-icon icon="${sensor.kind === "temperature" ? "mdi:thermometer" : sensor.kind === "humidity" ? "mdi:water-percent" : sensor.kind === "pressure" ? "mdi:gauge" : "mdi:battery"}"></ha-icon></span>
           <div><small>${esc(kindLabel)}</small><b>${esc(name)}</b></div><strong>${esc(this._value(sensor))}</strong></div>
+        ${sensor.kind === "temperature" && c.show_temperature_graph ? `<div class="lc-modal-history"><span>${esc(T.graph)}</span>${this._sparkline(sensor)}</div>` : ""}
+        ${sensor.kind === "battery" ? `<div class="lc-modal-history"><span>${esc(T.battery)}</span><b>${esc(this._value(sensor))}</b></div>` : ""}
         <div class="lc-modal-grid">
           <div class="lc-modal-detail"><span>${esc(T.current)}</span><b>${esc(this._value(sensor))}</b></div>
           <div class="lc-modal-detail"><span>${esc(T.status)}</span><b class="${alert ? "lc-modal-bad" : excluded ? "lc-modal-muted" : "lc-modal-good"}">${esc(status)}</b></div>
@@ -696,7 +704,7 @@
       if (this._modal) this._modal.remove();
       const modal = document.createElement("div");
       this._modal = modal;
-      modal.className = "lc-modal-backdrop";
+      modal.className = `lc-modal-backdrop ${this._themeClass()}`;
       modal.innerHTML = `<div class="lc-modal" role="dialog" aria-modal="true" aria-label="${esc(this._t().modal_title)}">
         <div class="lc-modal-header"><h2>${esc(this._t().modal_title)}</h2><button type="button" data-modal-close aria-label="${esc(this._t().close)}"><ha-icon icon="mdi:close"></ha-icon></button></div>
         <div class="lc-modal-content">${sensors.map((sensor) => this._modalSensor(sensor)).join("")}</div>
@@ -752,11 +760,11 @@
   --med-accent:#1d93e3; --lc-warm:#f7c948; }
 ha-card { display:block; background:var(--med-bg); color:var(--med-text); border:1px solid var(--med-line);
   border-radius:18px; overflow:hidden; padding-bottom:12px; container-type:inline-size; }
-ha-card.light { --med-bg:#f4f6fa; --med-surface:#e8edf4; --med-line:#d3dbe6; --med-text:#1a2434;
+ha-card.light, .lc-modal-backdrop.light { --med-bg:#f4f6fa; --med-surface:#e8edf4; --med-line:#d3dbe6; --med-text:#1a2434;
   --med-muted:#5b6b82; --med-accent:#1673b8; --lc-warm:#b37a00; }
-ha-card.th-ha { --med-bg:var(--ha-card-background,var(--card-background-color)); --med-surface:color-mix(in srgb,var(--primary-text-color,#000) 6%,transparent);
+ha-card.th-ha, .lc-modal-backdrop.th-ha { --med-bg:var(--ha-card-background,var(--card-background-color)); --med-surface:color-mix(in srgb,var(--primary-text-color,#000) 6%,transparent);
   --med-line:var(--divider-color,rgba(127,127,127,.25)); --med-text:var(--primary-text-color); --med-muted:var(--secondary-text-color);
-  --med-accent:var(--primary-color,#1d93e3); border-radius:var(--ha-card-border-radius,12px); }
+  --med-accent:var(--primary-color); --lc-warm:var(--primary-color); border-radius:var(--ha-card-border-radius,12px); }
 header { display:flex; align-items:center; gap:12px; padding:14px 16px 8px; }
 .brand { display:flex; align-items:center; gap:10px; }.logo { display:grid; place-items:center; width:38px; height:38px;
   border-radius:11px; background:var(--med-surface); }.logo ha-icon { --mdc-icon-size:22px; color:var(--lc-warm); }
@@ -804,6 +812,9 @@ header { display:flex; align-items:center; gap:12px; padding:14px 16px 8px; }
 .lc-modal-sensor-head div { display:flex; flex:1; flex-direction:column; min-width:0; }
 .lc-modal-sensor-head div b { overflow:hidden; text-overflow:ellipsis; }.lc-modal-sensor-head small,
 .lc-modal-detail span { color:var(--med-muted); }.lc-modal-sensor-head strong { font-size:1.15rem; }
+.lc-modal-history { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 12px;
+  border-bottom:1px solid var(--med-line); color:var(--med-muted); }
+.lc-modal-history .lc-sparkline { width:180px; height:42px; }
 .lc-modal-grid { display:grid; grid-template-columns:1fr 1fr; }.lc-modal-detail { display:flex; flex-direction:column;
   gap:3px; min-width:0; padding:10px 12px; }.lc-modal-detail b { overflow-wrap:anywhere; }
 .lc-modal-thresholds { display:grid; grid-template-columns:1fr 1fr; border-top:1px solid var(--med-line); }
