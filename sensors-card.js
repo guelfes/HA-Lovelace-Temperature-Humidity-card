@@ -3,7 +3,7 @@
  * Temperature and humidity sensors grouped by Home Assistant room.
  */
 (() => {
-  const CARD_VERSION = "1.2.9";
+  const CARD_VERSION = "1.2.10";
   const DEFAULTS = {
     title: "",
     icon: "mdi:home-thermometer-outline",
@@ -909,7 +909,7 @@ header { display:flex; align-items:center; gap:12px; padding:14px 16px 8px; }
 .lc-modal-sensor { border:1px solid var(--med-line); border-radius:14px; background:var(--med-surface); overflow:hidden; }
 .lc-modal-sensor-head { display:flex; align-items:center; gap:10px; padding:12px; border-bottom:1px solid var(--med-line); }
 .lc-modal-sensor-head div { display:flex; flex:1; flex-direction:column; min-width:0; }
-.lc-modal-sensor-head div b { overflow:hidden; text-overflow:ellipsis; }.lc-modal-sensor-head small,
+.lc-modal-sensor-head div b { overflow:visible; text-overflow:clip; white-space:normal; overflow-wrap:anywhere; }.lc-modal-sensor-head small,
 .lc-modal-detail span { color:var(--med-muted); }.lc-modal-sensor-head strong { font-size:1.15rem; }
 .lc-modal-history { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 12px;
   border-bottom:1px solid var(--med-line); color:var(--med-muted); }
