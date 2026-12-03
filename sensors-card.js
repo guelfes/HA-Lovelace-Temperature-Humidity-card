@@ -3,7 +3,7 @@
  * Temperature and humidity sensors grouped by Home Assistant room.
  */
 (() => {
-  const CARD_VERSION = "1.2.12";
+  const CARD_VERSION = "1.2.13";
   const DEFAULTS = {
     title: "",
     icon: "mdi:home-thermometer-outline",
@@ -558,8 +558,10 @@
       const alert = tempAlert || humidAlert;
       const pairIds = [temperature?.id, humidity?.id, pair.pressure?.id, pair.battery?.id].filter(Boolean).join(",");
       return `<button class="lc-row lc-combined-row${alert ? " lc-alert" : ""}" data-act="info" data-ids="${esc(pairIds)}">
-        <span class="lc-icon"><ha-icon icon="mdi:home-thermometer"></ha-icon></span>
-        <span class="lc-name">${name ? `<b>${esc(name)}</b>` : ""}</span>
+        <span class="lc-combined-head">
+          <span class="lc-icon"><ha-icon icon="mdi:home-thermometer"></ha-icon></span>
+          <span class="lc-name">${name ? `<b>${esc(name)}</b>` : ""}</span>
+        </span>
         <span class="lc-combined-values">
           ${temperature ? `<span><small>${esc(T.temperature)}</small><strong>${esc(this._value(temperature))}</strong></span>` : ""}
           ${temperature && this._config.show_temperature_graph ? this._sparkline(temperature) : ""}
@@ -889,8 +891,12 @@ header { display:flex; align-items:center; gap:12px; padding:14px 16px 8px; }
 .lc-combined-value { display:grid; grid-template-columns:auto auto; align-items:center; gap:4px 6px; }
 .lc-combined-value ha-icon { --mdc-icon-size:18px; grid-row:1 / 3; color:var(--lc-warm); }
 .lc-combined-value small { color:var(--med-muted); }.lc-combined-value strong { grid-column:2; }
-.lc-combined-row { gap:8px; }.lc-combined-values { display:flex; align-items:center; gap:10px; }
-.lc-combined-values span { display:flex; flex-direction:column; align-items:flex-end; }
+.lc-combined-row { flex-direction:column; align-items:stretch; gap:6px; }
+.lc-combined-head { width:100%; display:flex; align-items:center; gap:8px; }
+.lc-combined-head .lc-name { flex:1; width:auto; }
+.lc-combined-head .lc-icon { flex:0 0 38px; }
+.lc-combined-values { width:100%; display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.lc-combined-values span { display:flex; flex-direction:column; align-items:center; }
 .lc-combined-values small { color:var(--med-muted); }.lc-battery-alert { display:flex; align-items:center; gap:4px;
   color:#ff6659; font-weight:700; }.lc-battery-alert ha-icon { --mdc-icon-size:16px; }
 .lc-sparkline { display:block; width:88px; height:26px; stroke:var(--med-accent); stroke-width:2; }
