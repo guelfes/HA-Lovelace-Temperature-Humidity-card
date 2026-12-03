@@ -3,7 +3,7 @@
  * Temperature and humidity sensors grouped by Home Assistant room.
  */
 (() => {
-  const CARD_VERSION = "1.2.8";
+  const CARD_VERSION = "1.2.9";
   const DEFAULTS = {
     title: "",
     icon: "mdi:home-thermometer-outline",
@@ -218,6 +218,7 @@
       this._history = new Map();
       this._historyLoading = new Set();
       this._modal = null;
+      this._roomOpen = new Map();
     }
 
     static getStubConfig() { return {}; }
@@ -604,7 +605,8 @@
         : `<div class="lc-list">${combined ? combined.map((p) => this._combinedRow(p)).join("") : visibleSensors.map((s) => this._sensorRow(s)).join("")}</div>`;
       if (solo) return content;
       const count = visibleSensors.length;
-      return `<details class="lc-room" open>
+      const open = this._roomOpen.get(room.area) !== false;
+      return `<details class="lc-room" ${open ? "open" : ""} data-room="${esc(room.area)}">
         <summary class="lc-rh"><span class="lc-rh-name"><ha-icon icon="${esc(room.icon)}"></ha-icon><b>${esc(room.name)}</b></span><span class="lc-rh-count">${count}</span><ha-icon class="lc-rh-chevron" icon="mdi:chevron-down"></ha-icon></summary>
         ${content}
       </details>`;
@@ -667,6 +669,59 @@
       return `<svg class="lc-sparkline" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(this._t().graph)}" preserveAspectRatio="none"><polyline points="${coords}" fill="none" vector-effect="non-scaling-stroke"></polyline></svg>`;
     }
 
+    _modalChart(sensor) {
+      this._loadHistory(sensor);
+      const points = this._history.get(sensor.id) || [];
+      if (points.length < 2) return `<div class="lc-modal-chart-loading">${esc(this._t().graph)}</div>`;
+      const width = 520;
+      const height = 220;
+      const left = 58;
+      const right = 12;
+      const top = 12;
+      const bottom = 34;
+      const chartWidth = width - left - right;
+      const chartHeight = height - top - bottom;
+      const values = points.map((point) => point.value);
+      const rawMin = Math.min(...values);
+      const rawMax = Math.max(...values);
+      const span = rawMax - rawMin || 1;
+      const pad = span * 0.08;
+      const min = rawMin - pad;
+      const max = rawMax + pad;
+      const range = max - min || 1;
+      const firstTime = points[0].time;
+      const lastTime = points[points.length - 1].time;
+      const timeSpan = lastTime - firstTime || 1;
+      const coords = points.slice(-160).map((point) => {
+        const x = left + ((point.time - firstTime) / timeSpan) * chartWidth;
+        const y = top + ((max - point.value) / range) * chartHeight;
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(" ");
+      const grid = [0, 1, 2, 3, 4].map((index) => {
+        const y = top + (index / 4) * chartHeight;
+        const value = max - (index / 4) * range;
+        return `<line x1="${left}" y1="${y}" x2="${width - right}" y2="${y}" class="lc-chart-grid"></line>
+          <text x="${left - 8}" y="${y + 4}" text-anchor="end" class="lc-chart-label">${value.toFixed(sensor.kind === "temperature" ? 1 : 0)}</text>`;
+      }).join("");
+      const unit = sensor.state.attributes?.unit_of_measurement || "";
+      const now = Date.now();
+      const ticks = [0, 0.25, 0.5, 0.75, 1].map((ratio) => {
+        const time = firstTime + timeSpan * ratio;
+        const date = new Date(time);
+        const label = timeSpan > 6 * 60 * 60 * 1000
+          ? date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+          : date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        const x = left + ratio * chartWidth;
+        return `<text x="${x}" y="${height - 8}" text-anchor="${ratio === 0 ? "start" : ratio === 1 ? "end" : "middle"}" class="lc-chart-label">${esc(label)}</text>`;
+      }).join("");
+      return `<svg class="lc-modal-chart-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(this._t().graph)}" preserveAspectRatio="none">
+        ${grid}
+        ${ticks}
+        <text x="${left}" y="8" class="lc-chart-unit">${esc(unit)}</text>
+        <polyline points="${coords}" fill="none" vector-effect="non-scaling-stroke" class="lc-chart-line"></polyline>
+      </svg>`;
+    }
+
     _modalSensor(sensor) {
       const T = this._t();
       const c = this._config;
@@ -679,30 +734,16 @@
         sensor.kind === "pressure" ? T.pressure : T.battery;
       const alert = this._sensorAlert(sensor);
       const excluded = c.threshold_exclude?.includes(sensor.id);
-      let thresholds = "";
-      if (sensor.kind === "temperature" && c.show_temperature_alert) {
-        thresholds = `<div class="lc-modal-detail"><span>${esc(T.low)}</span><b>${esc(c.temperature_low)}°</b></div>
-          <div class="lc-modal-detail"><span>${esc(T.high)}</span><b>${esc(c.temperature_high)}°</b></div>`;
-      } else if (sensor.kind === "humidity" && c.show_humidity_alert) {
-        thresholds = `<div class="lc-modal-detail"><span>${esc(T.low)}</span><b>${esc(c.humidity_low)}%</b></div>
-          <div class="lc-modal-detail"><span>${esc(T.high)}</span><b>${esc(c.humidity_high)}%</b></div>
-          <div class="lc-modal-note">${esc(this._config.language === "en" ? "WHO indoor comfort reference: 30-50%" : "Repère OMS pour l'intérieur : 30-50 %")}</div>`;
-      } else if (sensor.kind === "battery" && c.show_battery_alert) {
-        thresholds = `<div class="lc-modal-detail"><span>${esc(T.battery_low_alert)}</span><b>≤ ${esc(c.battery_low)}%</b></div>`;
-      }
       const status = excluded ? T.excluded : alert ? T.exceeded : c.threshold_exclude?.includes(sensor.id) ? T.excluded : T.normal;
       return `<section class="lc-modal-sensor">
         <div class="lc-modal-sensor-head"><span class="lc-icon"><ha-icon icon="${sensor.kind === "temperature" ? "mdi:thermometer" : sensor.kind === "humidity" ? "mdi:water-percent" : sensor.kind === "pressure" ? "mdi:gauge" : "mdi:battery"}"></ha-icon></span>
           <div><small>${esc(kindLabel)}</small><b>${esc(name)}</b></div><strong>${esc(this._value(sensor))}</strong></div>
-        ${["temperature", "humidity", "pressure"].includes(sensor.kind) && c.show_temperature_graph ? `<div class="lc-modal-history"><span>${esc(T.graph)} · ${esc(kindLabel)}</span>${this._sparkline(sensor)}</div>` : ""}
+        ${["temperature", "humidity", "pressure"].includes(sensor.kind) && c.show_temperature_graph ? `<div class="lc-modal-history"><div class="lc-modal-history-head"><b>${esc(kindLabel)}</b><span>${esc(T.graph)} · 24 h</span></div><div class="lc-modal-chart">${this._modalChart(sensor)}</div></div>` : ""}
         ${sensor.kind === "battery" ? `<div class="lc-modal-history"><span>${esc(T.battery)}</span><b>${esc(this._value(sensor))}</b></div>` : ""}
         <div class="lc-modal-grid">
-          <div class="lc-modal-detail"><span>${esc(T.current)}</span><b>${esc(this._value(sensor))}</b></div>
           <div class="lc-modal-detail"><span>${esc(T.status)}</span><b class="${alert ? "lc-modal-bad" : excluded ? "lc-modal-muted" : "lc-modal-good"}">${esc(status)}</b></div>
-          <div class="lc-modal-detail"><span>${esc(T.entity)}</span><b>${esc(sensor.id)}</b></div>
           <div class="lc-modal-detail"><span>${esc(T.room)}</span><b>${esc(area)}</b></div>
         </div>
-        ${thresholds ? `<div class="lc-modal-thresholds"><h3>${esc(T.thresholds)}</h3>${thresholds}</div>` : ""}
       </section>`;
     }
 
@@ -734,9 +775,25 @@
       const modal = document.createElement("div");
       this._modal = modal;
       modal.className = `lc-modal-backdrop ${this._themeClass()}`;
+      const c = this._config;
+      const T = this._t();
+      const thresholdItems = [];
+      if (c.show_temperature_alert) {
+        thresholdItems.push(`<div class="lc-modal-detail"><span>${esc(T.temperature)}</span><b>${esc(c.temperature_low)}° — ${esc(c.temperature_high)}°</b></div>`);
+      }
+      if (c.show_humidity_alert) {
+        thresholdItems.push(`<div class="lc-modal-detail"><span>${esc(T.humidity)}</span><b>${esc(c.humidity_low)}% — ${esc(c.humidity_high)}%</b></div>`);
+        thresholdItems.push(`<div class="lc-modal-note">${esc(this._config.language === "en" ? "WHO indoor comfort reference: 30-50%" : "Repère OMS pour l'intérieur : 30-50 %")}</div>`);
+      }
+      if (c.show_battery_alert) {
+        thresholdItems.push(`<div class="lc-modal-detail"><span>${esc(T.battery_low_alert)}</span><b>≤ ${esc(c.battery_low)}%</b></div>`);
+      }
+      const thresholdBlock = thresholdItems.length
+        ? `<div class="lc-modal-thresholds"><h3>${esc(T.thresholds)}</h3>${thresholdItems.join("")}</div>`
+        : "";
       modal.innerHTML = `<div class="lc-modal" role="dialog" aria-modal="true" aria-label="${esc(this._t().modal_title)}">
         <div class="lc-modal-header"><h2>${esc(this._t().modal_title)}</h2><button type="button" data-modal-close aria-label="${esc(this._t().close)}"><ha-icon icon="mdi:close"></ha-icon></button></div>
-        <div class="lc-modal-content">${sensors.map((sensor) => this._modalSensor(sensor)).join("")}</div>
+        <div class="lc-modal-content">${sensors.map((sensor) => this._modalSensor(sensor)).join("")}${thresholdBlock}</div>
       </div>`;
       this.shadowRoot.append(modal);
       modal.querySelector("[data-modal-close]").addEventListener("click", (event) => {
@@ -776,6 +833,11 @@
         : rooms.length === 1 ? this._room(rooms[0], true) : rooms.map((r) => this._room(r)).join("");
 
       this.shadowRoot.innerHTML = `${STYLE}<ha-card class="${this._themeClass()}">${head}<div class="lc-rooms">${body}</div></ha-card>`;
+      this.shadowRoot.querySelectorAll("details.lc-room").forEach((details) => {
+        details.addEventListener("toggle", () => {
+          this._roomOpen.set(details.dataset.room, details.open);
+        });
+      });
       this.shadowRoot.querySelectorAll("[data-act=info]").forEach((el) => {
         el.addEventListener("click", () => {
           this._openModal(el.dataset.ids || el.dataset.id);
@@ -852,6 +914,15 @@ header { display:flex; align-items:center; gap:12px; padding:14px 16px 8px; }
 .lc-modal-history { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 12px;
   border-bottom:1px solid var(--med-line); color:var(--med-muted); }
 .lc-modal-history .lc-sparkline { width:180px; height:42px; }
+.lc-modal-history { display:block; }
+.lc-modal-history-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; color:var(--med-muted); }
+.lc-modal-history-head b { color:var(--med-text); }
+.lc-modal-chart { width:100%; height:220px; }
+.lc-modal-chart-svg { display:block; width:100%; height:220px; overflow:visible; }
+.lc-chart-grid { stroke:var(--med-line); stroke-width:1; vector-effect:non-scaling-stroke; }
+.lc-chart-label,.lc-chart-unit { fill:var(--med-muted); font-size:12px; }
+.lc-chart-line { stroke:var(--med-accent); stroke-width:2; }
+.lc-modal-chart-loading { height:220px; display:grid; place-items:center; color:var(--med-muted); }
 .lc-modal-grid { display:grid; grid-template-columns:1fr 1fr; }.lc-modal-detail { display:flex; flex-direction:column;
   gap:3px; min-width:0; padding:10px 12px; }.lc-modal-detail b { overflow-wrap:anywhere; }
 .lc-modal-thresholds { display:grid; grid-template-columns:1fr 1fr; border-top:1px solid var(--med-line); }
