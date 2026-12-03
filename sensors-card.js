@@ -3,7 +3,7 @@
  * Temperature and humidity sensors grouped by Home Assistant room.
  */
 (() => {
-  const CARD_VERSION = "1.2.7";
+  const CARD_VERSION = "1.2.8";
   const DEFAULTS = {
     title: "",
     icon: "mdi:home-thermometer-outline",
@@ -443,27 +443,36 @@
     _pairSensors(sensors) {
       const temperatures = sensors.filter((s) => s.kind === "temperature");
       const humidities = sensors.filter((s) => s.kind === "humidity");
+      const pressures = sensors.filter((s) => s.kind === "pressure");
       const batteries = sensors.filter((s) => s.kind === "battery");
-      const used = new Set();
+      const usedHumidities = new Set();
+      const usedPressures = new Set();
       const pairs = [];
 
       for (const temperature of temperatures) {
         const deviceId = this._deviceId(temperature);
         let humidity = null;
-        if (deviceId) humidity = humidities.find((s) => !used.has(s.id) && this._deviceId(s) === deviceId);
-        if (!humidity && humidities.length - used.size === 1) humidity = humidities.find((s) => !used.has(s.id));
-        if (humidity) used.add(humidity.id);
+        if (deviceId) humidity = humidities.find((s) => !usedHumidities.has(s.id) && this._deviceId(s) === deviceId);
+        if (!humidity && humidities.length - usedHumidities.size === 1) humidity = humidities.find((s) => !usedHumidities.has(s.id));
+        if (humidity) usedHumidities.add(humidity.id);
+
+        let pressure = null;
+        if (deviceId) pressure = pressures.find((s) => !usedPressures.has(s.id) && this._deviceId(s) === deviceId);
+        if (!pressure && pressures.length - usedPressures.size === 1) pressure = pressures.find((s) => !usedPressures.has(s.id));
+        if (pressure) usedPressures.add(pressure.id);
 
         let battery = null;
         if (deviceId) battery = batteries.find((s) => this._deviceId(s) === deviceId);
-        pairs.push({ temperature, humidity: humidity || null, pressure: null, battery: battery || null });
+        pairs.push({ temperature, humidity: humidity || null, pressure: pressure || null, battery: battery || null });
       }
 
       const pairedTemperatureIds = new Set(pairs.map((p) => p.temperature?.id).filter(Boolean));
-      const pairedHumidityIds = used;
+      const pairedHumidityIds = usedHumidities;
+      const pairedPressureIds = new Set(pairs.map((p) => p.pressure?.id).filter(Boolean));
       for (const sensor of sensors) {
         if (sensor.kind === "temperature" && pairedTemperatureIds.has(sensor.id)) continue;
         if (sensor.kind === "humidity" && pairedHumidityIds.has(sensor.id)) continue;
+        if (sensor.kind === "pressure" && pairedPressureIds.has(sensor.id)) continue;
         if (sensor.kind === "battery") continue;
         pairs.push({
           temperature: sensor.kind === "temperature" ? sensor : null,
@@ -594,9 +603,11 @@
         ? `<div class="lc-grid">${combined ? combined.map((p) => this._combinedTile(p)).join("") : visibleSensors.map((s) => this._sensorTile(s)).join("")}</div>`
         : `<div class="lc-list">${combined ? combined.map((p) => this._combinedRow(p)).join("") : visibleSensors.map((s) => this._sensorRow(s)).join("")}</div>`;
       if (solo) return content;
-      return `<section class="lc-room">
-        <div class="lc-rh"><ha-icon icon="${esc(room.icon)}"></ha-icon><b>${esc(room.name)}</b></div>${content}
-      </section>`;
+      const count = visibleSensors.length;
+      return `<details class="lc-room" open>
+        <summary class="lc-rh"><span class="lc-rh-name"><ha-icon icon="${esc(room.icon)}"></ha-icon><b>${esc(room.name)}</b></span><span class="lc-rh-count">${count}</span><ha-icon class="lc-rh-chevron" icon="mdi:chevron-down"></ha-icon></summary>
+        ${content}
+      </details>`;
     }
 
     _sensorRow(sensor) {
@@ -683,7 +694,7 @@
       return `<section class="lc-modal-sensor">
         <div class="lc-modal-sensor-head"><span class="lc-icon"><ha-icon icon="${sensor.kind === "temperature" ? "mdi:thermometer" : sensor.kind === "humidity" ? "mdi:water-percent" : sensor.kind === "pressure" ? "mdi:gauge" : "mdi:battery"}"></ha-icon></span>
           <div><small>${esc(kindLabel)}</small><b>${esc(name)}</b></div><strong>${esc(this._value(sensor))}</strong></div>
-        ${sensor.kind === "temperature" && c.show_temperature_graph ? `<div class="lc-modal-history"><span>${esc(T.graph)}</span>${this._sparkline(sensor)}</div>` : ""}
+        ${["temperature", "humidity", "pressure"].includes(sensor.kind) && c.show_temperature_graph ? `<div class="lc-modal-history"><span>${esc(T.graph)} · ${esc(kindLabel)}</span>${this._sparkline(sensor)}</div>` : ""}
         ${sensor.kind === "battery" ? `<div class="lc-modal-history"><span>${esc(T.battery)}</span><b>${esc(this._value(sensor))}</b></div>` : ""}
         <div class="lc-modal-grid">
           <div class="lc-modal-detail"><span>${esc(T.current)}</span><b>${esc(this._value(sensor))}</b></div>
@@ -698,12 +709,26 @@
     _openModal(ids) {
       const idList = [...new Set(String(ids || "").split(",").map((id) => id.trim()).filter(Boolean))];
       if (!idList.length) return;
-      const sensors = idList.map((id) => {
+      let sensors = idList.map((id) => {
         const state = this._hass.states[id];
         if (!state) return null;
         const kind = this._sensorKind(id, state);
         return kind ? { id, kind, state } : null;
       }).filter(Boolean);
+      if (this._config.combine_temperature_humidity && sensors.length > 1) {
+        const temperature = sensors.find((sensor) => sensor.kind === "temperature");
+        const humidity = sensors.find((sensor) => sensor.kind === "humidity");
+        const pressure = sensors.find((sensor) => sensor.kind === "pressure");
+        const battery = sensors.find((sensor) => sensor.kind === "battery");
+        const main = temperature || humidity || pressure || battery;
+        if (main) {
+          const deviceId = this._deviceId(main);
+          const grouped = deviceId
+            ? sensors.filter((sensor) => this._deviceId(sensor) === deviceId)
+            : sensors;
+          sensors = grouped;
+        }
+      }
       if (!sensors.length) return;
       if (this._modal) this._modal.remove();
       const modal = document.createElement("div");
@@ -774,7 +799,12 @@ header { display:flex; align-items:center; gap:12px; padding:14px 16px 8px; }
   border-radius:11px; background:var(--med-surface); }.logo ha-icon { --mdc-icon-size:22px; color:var(--lc-warm); }
 .title { font-size:1.12rem; font-weight:700; }.lc-rooms { display:flex; flex-direction:column; gap:10px; padding:0 12px; }
 .lc-room { border:1px solid var(--med-line); border-radius:14px; padding:8px; }.lc-rh { display:flex; align-items:center;
-  gap:8px; padding:2px 4px 6px; }.lc-rh ha-icon { --mdc-icon-size:18px; color:var(--med-muted); }.lc-rh b { font-size:.92rem; }
+  gap:8px; padding:2px 4px 8px; cursor:pointer; list-style:none; }.lc-rh::-webkit-details-marker { display:none; }
+.lc-rh-name { display:flex; flex:1; align-items:center; gap:8px; min-width:0; }.lc-rh ha-icon { --mdc-icon-size:18px; color:var(--med-muted); }
+.lc-rh b { font-size:.92rem; }.lc-rh-count { min-width:24px; height:24px; display:grid; place-items:center; border-radius:999px;
+  background:var(--med-surface); color:var(--med-muted); font-size:.78rem; }.lc-room:not([open]) .lc-rh-chevron { transform:rotate(-90deg); }
+.lc-rh-chevron { transition:transform .15s ease; }.lc-room:not([open]) .lc-list,
+.lc-room:not([open]) .lc-grid { display:none; }
 .lc-list { display:grid; grid-template-columns:1fr; gap:6px; }@container (min-width:560px){.lc-list{grid-template-columns:1fr 1fr}}
 .lc-row { width:100%; display:flex; align-items:center; gap:10px; min-width:0; border:1px solid transparent;
   border-radius:12px; background:var(--med-surface); color:var(--med-text); padding:8px 10px; cursor:pointer; }
@@ -791,7 +821,7 @@ header { display:flex; align-items:center; gap:12px; padding:14px 16px 8px; }
 .lc-sensor strong { font-size:1.1rem; }.lc-label { font-size:.72rem; color:var(--med-muted); }.lc-sensor.na { opacity:.55; }
 .lc-values { display:flex; flex-direction:column; align-items:flex-end; gap:2px; }.lc-alert { border-color:#e53935 !important;
   box-shadow:0 0 0 1px color-mix(in srgb,#e53935 35%,transparent); }.lc-alert-label { color:#ff6659; font-weight:700;
-  text-align:center; }.lc-combined { min-height:150px; }.lc-combined-name { width:100%; text-align:center; }
+  text-align:center; }.lc-combined { min-height:150px; }  .lc-combined-name { width:100%; max-width:none; display:block; text-align:center; }
 .lc-combined-value { display:grid; grid-template-columns:auto auto; align-items:center; gap:4px 6px; }
 .lc-combined-value ha-icon { --mdc-icon-size:18px; grid-row:1 / 3; color:var(--lc-warm); }
 .lc-combined-value small { color:var(--med-muted); }.lc-combined-value strong { grid-column:2; }
