@@ -3,7 +3,7 @@
  * Temperature and humidity sensors grouped by Home Assistant room.
  */
 (() => {
-  const CARD_VERSION = "1.2.1";
+  const CARD_VERSION = "1.2.2";
   const DEFAULTS = {
     title: "",
     icon: "mdi:home-thermometer-outline",
@@ -95,6 +95,7 @@
       super();
       this._history = new Map();
       this._historyLoading = new Set();
+      this._modal = null;
     }
 
     static getStubConfig() { return {}; }
@@ -102,46 +103,68 @@
     static getConfigForm() {
       return {
         schema: [
-          { type: "grid", name: "", schema: [
-            { name: "title", selector: { text: {} } },
-            { name: "icon", selector: { icon: {} } },
+          { type: "expandable", name: "general", title: uiLang() === "fr" ? "Général" : "General", expanded: true, schema: [
+            { type: "grid", name: "", schema: [
+              { name: "title", selector: { text: {} } },
+              { name: "icon", selector: { icon: {} } },
+            ] },
+            { name: "areas", selector: { area: { multiple: true, entity: { domain: "sensor" } } } },
+            { name: "exclude", selector: { entity: { multiple: true, filter: [
+              { domain: "sensor", device_class: "temperature" },
+              { domain: "sensor", device_class: "humidity" },
+              { domain: "sensor", device_class: "pressure" },
+              { domain: "sensor", device_class: "atmospheric_pressure" },
+            ] } } },
           ] },
-          { name: "areas", selector: { area: { multiple: true, entity: { domain: "sensor" } } } },
-          { name: "exclude", selector: { entity: { multiple: true, filter: { domain: "sensor" } } } },
-          { type: "grid", name: "", schema: [
-            { name: "show_header", selector: { boolean: {} } },
-            { name: "show_humidity", selector: { boolean: {} } },
-            { name: "show_device_name", selector: { boolean: {} } },
-            { name: "combine_temperature_humidity", selector: { boolean: {} } },
+          { type: "expandable", name: "display", title: uiLang() === "fr" ? "Affichage" : "Display", expanded: true, schema: [
+            { type: "grid", name: "", schema: [
+              { name: "show_header", selector: { boolean: {} } },
+              { name: "show_humidity", selector: { boolean: {} } },
+              { name: "show_device_name", selector: { boolean: {} } },
+              { name: "combine_temperature_humidity", selector: { boolean: {} } },
+            ] },
+            { name: "layout", selector: { select: { mode: "dropdown", options: [
+              { value: "list", label: "Liste" }, { value: "buttons", label: "Boutons" },
+            ] } } },
+          ] },
+          { type: "expandable", name: "graph", title: uiLang() === "fr" ? "Graphique" : "Chart", schema: [
             { name: "show_temperature_graph", selector: { boolean: {} } },
           ] },
-          { type: "grid", name: "", schema: [
+          { type: "expandable", name: "battery", title: uiLang() === "fr" ? "Alerte batterie" : "Battery alert", schema: [
             { name: "show_battery_alert", selector: { boolean: {} } },
-            { name: "battery_low", selector: { number: { min: 0, max: 100, step: 1, mode: "box", unit_of_measurement: "%" } } },
+            { name: "battery_low", visible: { field: "show_battery_alert", value: true }, selector: { number: { min: 0, max: 100, step: 1, mode: "box", unit_of_measurement: "%" } } },
           ] },
-          { type: "grid", name: "", schema: [
+          { type: "expandable", name: "temperature", title: uiLang() === "fr" ? "Seuils de température" : "Temperature thresholds", schema: [
             { name: "show_temperature_alert", selector: { boolean: {} } },
-            { name: "temperature_low", selector: { number: { min: -50, max: 100, step: 0.5, mode: "box" } } },
-            { name: "temperature_high", selector: { number: { min: -50, max: 100, step: 0.5, mode: "box" } } },
+            { name: "temperature_low", visible: { field: "show_temperature_alert", value: true }, selector: { number: { min: -50, max: 100, step: 0.5, mode: "box" } } },
+            { name: "temperature_high", visible: { field: "show_temperature_alert", value: true }, selector: { number: { min: -50, max: 100, step: 0.5, mode: "box" } } },
           ] },
-          { type: "grid", name: "", schema: [
+          { type: "expandable", name: "humidity", title: uiLang() === "fr" ? "Seuils d'humidité" : "Humidity thresholds", schema: [
             { name: "show_humidity_alert", selector: { boolean: {} } },
-            { name: "humidity_low", selector: { number: { min: 0, max: 100, step: 1, mode: "box", unit_of_measurement: "%" } } },
-            { name: "humidity_high", selector: { number: { min: 0, max: 100, step: 1, mode: "box", unit_of_measurement: "%" } } },
+            { name: "humidity_low", visible: { field: "show_humidity_alert", value: true }, selector: { number: { min: 0, max: 100, step: 1, mode: "box", unit_of_measurement: "%" } } },
+            { name: "humidity_high", visible: { field: "show_humidity_alert", value: true }, selector: { number: { min: 0, max: 100, step: 1, mode: "box", unit_of_measurement: "%" } } },
           ] },
-          { name: "threshold_exclude", selector: { entity: { multiple: true, filter: { domain: "sensor" } } } },
-          { name: "layout", selector: { select: { mode: "dropdown", options: [
-            { value: "list", label: "Liste" }, { value: "buttons", label: "Boutons" },
-          ] } } },
-          { name: "theme", selector: { select: { mode: "dropdown", options: [
-            { value: "v2", label: "Bleu nuit (style MyElectricalData)" },
-            { value: "auto", label: "Bleu nuit, clair si Home Assistant est en mode clair" },
-            { value: "ha", label: "Thème de Home Assistant" },
-          ] } } },
-          { name: "language", selector: { select: { mode: "dropdown", options: [
-            { value: "auto", label: "Langue de Home Assistant" },
-            { value: "fr", label: "Français" }, { value: "en", label: "English" },
-          ] } } },
+          { type: "expandable", name: "threshold_exclusions", visible: [
+            { field: "show_battery_alert", value: true },
+            { field: "show_temperature_alert", value: true },
+            { field: "show_humidity_alert", value: true },
+          ], title: uiLang() === "fr" ? "Exceptions des seuils" : "Threshold exceptions", schema: [
+            { name: "threshold_exclude", selector: { entity: { multiple: true, filter: [
+              { domain: "sensor", device_class: "temperature" },
+              { domain: "sensor", device_class: "humidity" },
+            ] } } },
+          ] },
+          { type: "expandable", name: "appearance", title: uiLang() === "fr" ? "Thème et langue" : "Theme and language", schema: [
+            { name: "theme", selector: { select: { mode: "dropdown", options: [
+              { value: "v2", label: "Bleu nuit (style MyElectricalData)" },
+              { value: "auto", label: "Bleu nuit, clair si Home Assistant est en mode clair" },
+              { value: "ha", label: "Thème de Home Assistant" },
+            ] } } },
+            { name: "language", selector: { select: { mode: "dropdown", options: [
+              { value: "auto", label: "Langue de Home Assistant" },
+              { value: "fr", label: "Français" }, { value: "en", label: "English" },
+            ] } } },
+          ] },
         ],
         computeLabel: (s) => s?.name
           ? (EDITOR_LABELS[uiLang()] || EDITOR_LABELS.fr)[s.name] || s.name
@@ -558,17 +581,27 @@
         return kind ? { id, kind, state } : null;
       }).filter(Boolean);
       if (!sensors.length) return;
-      const old = this.shadowRoot.querySelector(".lc-modal-backdrop");
-      if (old) old.remove();
+      if (this._modal) this._modal.remove();
       const modal = document.createElement("div");
+      this._modal = modal;
       modal.className = "lc-modal-backdrop";
       modal.innerHTML = `<div class="lc-modal" role="dialog" aria-modal="true" aria-label="${esc(this._t().modal_title)}">
         <div class="lc-modal-header"><h2>${esc(this._t().modal_title)}</h2><button type="button" data-modal-close aria-label="${esc(this._t().close)}"><ha-icon icon="mdi:close"></ha-icon></button></div>
         <div class="lc-modal-content">${sensors.map((sensor) => this._modalSensor(sensor)).join("")}</div>
       </div>`;
       this.shadowRoot.append(modal);
-      modal.querySelector("[data-modal-close]").addEventListener("click", () => modal.remove());
-      modal.addEventListener("click", (event) => { if (event.target === modal) modal.remove(); });
+      modal.querySelector("[data-modal-close]").addEventListener("click", (event) => {
+        event.stopPropagation();
+        modal.remove();
+        if (this._modal === modal) this._modal = null;
+      });
+      modal.querySelector(".lc-modal").addEventListener("click", (event) => event.stopPropagation());
+      modal.addEventListener("click", (event) => {
+        if (event.target === modal) {
+          modal.remove();
+          if (this._modal === modal) this._modal = null;
+        }
+      });
     }
 
     _render() {
@@ -589,6 +622,7 @@
         : rooms.length === 1 ? this._room(rooms[0], true) : rooms.map((r) => this._room(r)).join("");
 
       this.shadowRoot.innerHTML = `${STYLE}<ha-card class="${this._themeClass()}">${head}<div class="lc-rooms">${body}</div></ha-card>`;
+      if (this._modal?.isConnected === false) this.shadowRoot.append(this._modal);
       this.shadowRoot.querySelectorAll("[data-act=info]").forEach((el) => {
         el.addEventListener("click", () => {
           this._openModal(el.dataset.ids || el.dataset.id);
