@@ -3,7 +3,7 @@
  * Temperature and humidity sensors grouped by Home Assistant room.
  */
 (() => {
-  const CARD_VERSION = "1.2.10";
+  const CARD_VERSION = "1.2.11";
   const DEFAULTS = {
     title: "",
     icon: "mdi:home-thermometer-outline",
@@ -873,13 +873,16 @@ header { display:flex; align-items:center; gap:12px; padding:14px 16px 8px; }
 .lc-row:hover { border-color:var(--med-accent); }.lc-row.na { opacity:.55; }.lc-icon { width:38px; height:38px; display:grid;
   place-items:center; border-radius:50%; background:color-mix(in srgb,var(--med-text) 8%,transparent); }.lc-icon ha-icon {
   --mdc-icon-size:21px; color:var(--lc-warm); }.lc-name { flex:1; min-width:0; display:flex; flex-direction:column; text-align:left;
-  }.lc-name b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }.lc-name small { color:var(--med-muted); }
+  }.lc-name b { width:100%; overflow:hidden; white-space:nowrap; }.lc-name small { color:var(--med-muted); }
+ @keyframes lc-name-scroll { 0%,20% { text-indent:0; } 70%,100% { text-indent:-70%; } }
+ .lc-row:hover .lc-name b, .lc-sensor:hover b, .lc-combined-name { text-overflow:clip; }
+ .lc-row:hover .lc-name b, .lc-sensor:hover b { animation:lc-name-scroll 5s linear infinite alternate; }
 .lc-row strong { font-size:1rem; font-variant-numeric:tabular-nums; }.lc-grid { display:grid;
   grid-template-columns:repeat(auto-fill,minmax(118px,1fr)); gap:8px; }.lc-sensor { min-height:96px; display:flex;
   flex-direction:column; align-items:center; justify-content:center; gap:5px; border:1px solid var(--med-line);
   border-radius:14px; background:var(--med-surface); color:var(--med-text); padding:10px 8px; cursor:pointer; }
 .lc-sensor:hover { border-color:var(--med-accent); }.lc-sensor ha-icon { --mdc-icon-size:26px; color:var(--lc-warm); }
-.lc-sensor b { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.84rem; }
+.lc-sensor b { max-width:100%; overflow:hidden; text-overflow:clip; white-space:nowrap; font-size:.84rem; }
 .lc-sensor strong { font-size:1.1rem; }.lc-label { font-size:.72rem; color:var(--med-muted); }.lc-sensor.na { opacity:.55; }
 .lc-values { display:flex; flex-direction:column; align-items:flex-end; gap:2px; }.lc-alert { border-color:#e53935 !important;
   box-shadow:0 0 0 1px color-mix(in srgb,#e53935 35%,transparent); }.lc-alert-label { color:#ff6659; font-weight:700;
