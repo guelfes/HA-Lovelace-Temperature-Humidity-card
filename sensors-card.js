@@ -3,7 +3,7 @@
  * Temperature and humidity sensors grouped by Home Assistant room.
  */
 (() => {
-  const CARD_VERSION = "1.2.4";
+  const CARD_VERSION = "1.2.5";
   const DEFAULTS = {
     title: "",
     icon: "mdi:home-thermometer-outline",
@@ -105,19 +105,38 @@
       const lang = uiLang();
       const labels = EDITOR_LABELS[lang] || EDITOR_LABELS.fr;
       const fr = lang === "fr";
-      this.shadowRoot.innerHTML = `
-        <style>
-          :host { display:block; }
-          .sections { display:flex; flex-direction:column; gap:12px; }
-        </style>
-        <div class="sections">
+      let form = this.shadowRoot.querySelector("ha-form");
+      if (!form) {
+        this.shadowRoot.innerHTML = `
+          <style>
+            :host { display:block; }
+          </style>
           <ha-form></ha-form>
-        </div>
-      `;
-      const form = this.shadowRoot.querySelector("ha-form");
-      form.hass = this._hass;
-      form.data = this._config;
-      form.schema = [
+        `;
+        form = this.shadowRoot.querySelector("ha-form");
+        form.addEventListener("value-changed", (event) => {
+          event.stopPropagation();
+          const config = event.detail?.value;
+          if (!config) return;
+          this._config = { ...config };
+          this.dispatchEvent(new CustomEvent("config-changed", {
+            bubbles: true,
+            composed: true,
+            detail: { config: this._config },
+          }));
+        });
+      }
+      const hassSig = this._hass?.language || this._hass?.locale?.language || "";
+      if (form._scSensorsHassSig !== hassSig) {
+        form.hass = this._hass;
+        form._scSensorsHassSig = hassSig;
+      }
+      const dataSig = JSON.stringify(this._config);
+      if (form._scSensorsDataSig !== dataSig) {
+        form.data = this._config;
+        form._scSensorsDataSig = dataSig;
+      }
+      const schema = [
         { type: "expandable", name: "general", title: fr ? "Général" : "General", icon: "mdi:tune", expanded: true, flatten: true, schema: [
           { type: "grid", name: "", schema: [
             { name: "title", selector: { text: {} } },
@@ -179,18 +198,11 @@
           ] } } },
         ] },
       ];
-      form.computeLabel = (schema) => labels[schema.name] || schema.name;
-      form.addEventListener("value-changed", (event) => {
-        event.stopPropagation();
-        const config = event.detail?.value;
-        if (!config) return;
-        this._config = { ...config };
-        this.dispatchEvent(new CustomEvent("config-changed", {
-          bubbles: true,
-          composed: true,
-          detail: { config: this._config },
-        }));
-      });
+      if (form._scSensorsSig !== lang) {
+        form.schema = schema;
+        form.computeLabel = (field) => labels[field.name] || field.name;
+        form._scSensorsSig = lang;
+      }
     }
   }
 
