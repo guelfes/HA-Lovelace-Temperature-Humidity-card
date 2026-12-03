@@ -3,7 +3,7 @@
  * Temperature and humidity sensors grouped by Home Assistant room.
  */
 (() => {
-  const CARD_VERSION = "1.2.13";
+  const CARD_VERSION = "1.2.14";
   const DEFAULTS = {
     title: "",
     icon: "mdi:home-thermometer-outline",
@@ -347,14 +347,8 @@
     }
 
     _name(id, state) {
-      const area = this._hass.areas?.[this._areaOf(id)]?.name || "";
-      let name = state.attributes?.friendly_name || id;
-      for (const word of [area, "Temperature", "Humidity", "Temperatur", "Température", "Humidité"]) {
-        const re = new RegExp(`\\b${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "ig");
-        name = name.replace(re, "").trim();
-      }
-      name = name.replace(/\s{2,}/g, " ").replace(/^[-\s]+|[-\s]+$/g, "");
-      return name || state.attributes?.friendly_name || id;
+      const friendlyName = String(state.attributes?.friendly_name || "").trim();
+      return friendlyName || id;
     }
 
     _rooms() {
@@ -876,8 +870,6 @@ header { display:flex; align-items:center; gap:12px; padding:14px 16px 8px; }
   place-items:center; border-radius:50%; background:color-mix(in srgb,var(--med-text) 8%,transparent); }.lc-icon ha-icon {
   --mdc-icon-size:21px; color:var(--lc-warm); }.lc-name { flex:1; min-width:0; display:flex; flex-direction:column; text-align:left;
   }.lc-name b { width:100%; overflow:visible; white-space:normal; overflow-wrap:anywhere; line-height:1.15; }.lc-name small { color:var(--med-muted); }
- .lc-combined-row .lc-name { flex:0 1 42%; }
- .lc-combined-row .lc-combined-values { flex:1; justify-content:flex-end; min-width:0; }
 .lc-row strong { font-size:1rem; font-variant-numeric:tabular-nums; }.lc-grid { display:grid;
   grid-template-columns:repeat(auto-fill,minmax(118px,1fr)); gap:8px; }.lc-sensor { min-height:96px; display:flex;
   flex-direction:column; align-items:center; justify-content:center; gap:5px; border:1px solid var(--med-line);
