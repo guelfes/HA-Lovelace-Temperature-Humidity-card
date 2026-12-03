@@ -3,7 +3,7 @@
  * Temperature and humidity sensors grouped by Home Assistant room.
  */
 (() => {
-  const CARD_VERSION = "1.2.3";
+  const CARD_VERSION = "1.2.4";
   const DEFAULTS = {
     title: "",
     icon: "mdi:home-thermometer-outline",
@@ -84,6 +84,116 @@
       theme: "Colours", language: "Language" },
   };
 
+  class SensorsCardEditor extends HTMLElement {
+    setConfig(config) {
+      this._config = { ...DEFAULTS, ...(config || {}) };
+      this._render();
+    }
+
+    set hass(hass) {
+      this._hass = hass;
+      this._render();
+    }
+
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" });
+    }
+
+    _render() {
+      if (!this._config || !this._hass) return;
+      const lang = uiLang();
+      const labels = EDITOR_LABELS[lang] || EDITOR_LABELS.fr;
+      const fr = lang === "fr";
+      this.shadowRoot.innerHTML = `
+        <style>
+          :host { display:block; }
+          .sections { display:flex; flex-direction:column; gap:12px; }
+        </style>
+        <div class="sections">
+          <ha-form></ha-form>
+        </div>
+      `;
+      const form = this.shadowRoot.querySelector("ha-form");
+      form.hass = this._hass;
+      form.data = this._config;
+      form.schema = [
+        { type: "expandable", name: "general", title: fr ? "Général" : "General", icon: "mdi:tune", expanded: true, flatten: true, schema: [
+          { type: "grid", name: "", schema: [
+            { name: "title", selector: { text: {} } },
+            { name: "icon", selector: { icon: {} } },
+          ] },
+          { name: "areas", selector: { area: { multiple: true, entity: { domain: "sensor" } } } },
+          { name: "exclude", selector: { entity: { multiple: true, filter: [
+            { domain: "sensor", device_class: "temperature" },
+            { domain: "sensor", device_class: "humidity" },
+            { domain: "sensor", device_class: "pressure" },
+            { domain: "sensor", device_class: "atmospheric_pressure" },
+          ] } } },
+        ] },
+        { type: "expandable", name: "display", title: fr ? "Affichage" : "Display", icon: "mdi:view-dashboard", expanded: true, flatten: true, schema: [
+          { type: "grid", name: "", schema: [
+            { name: "show_header", selector: { boolean: {} } },
+            { name: "show_humidity", selector: { boolean: {} } },
+            { name: "show_device_name", selector: { boolean: {} } },
+            { name: "combine_temperature_humidity", selector: { boolean: {} } },
+          ] },
+          { name: "layout", selector: { select: { mode: "dropdown", options: [
+            { value: "list", label: fr ? "Liste" : "List" },
+            { value: "buttons", label: fr ? "Boutons" : "Buttons" },
+          ] } } },
+        ] },
+        { type: "expandable", name: "graph", title: fr ? "Graphique" : "Chart", icon: "mdi:chart-line", flatten: true, schema: [
+          { name: "show_temperature_graph", selector: { boolean: {} } },
+        ] },
+        { type: "expandable", name: "battery", title: fr ? "Alerte batterie" : "Battery alert", icon: "mdi:battery-alert", flatten: true, schema: [
+          { name: "show_battery_alert", selector: { boolean: {} } },
+          { name: "battery_low", visible: { field: "show_battery_alert", value: true }, selector: { number: { min: 0, max: 100, step: 1, mode: "box", unit_of_measurement: "%" } } },
+        ] },
+        { type: "expandable", name: "temperature", title: fr ? "Seuils de température" : "Temperature thresholds", icon: "mdi:thermometer", flatten: true, schema: [
+          { name: "show_temperature_alert", selector: { boolean: {} } },
+          { name: "temperature_low", visible: { field: "show_temperature_alert", value: true }, selector: { number: { min: -50, max: 100, step: 0.5, mode: "box" } } },
+          { name: "temperature_high", visible: { field: "show_temperature_alert", value: true }, selector: { number: { min: -50, max: 100, step: 0.5, mode: "box" } } },
+        ] },
+        { type: "expandable", name: "humidity", title: fr ? "Seuils d'humidité" : "Humidity thresholds", icon: "mdi:water-percent", flatten: true, schema: [
+          { name: "show_humidity_alert", selector: { boolean: {} } },
+          { name: "humidity_low", visible: { field: "show_humidity_alert", value: true }, selector: { number: { min: 0, max: 100, step: 1, mode: "box", unit_of_measurement: "%" } } },
+          { name: "humidity_high", visible: { field: "show_humidity_alert", value: true }, selector: { number: { min: 0, max: 100, step: 1, mode: "box", unit_of_measurement: "%" } } },
+        ] },
+        { type: "expandable", name: "threshold_exclusions", title: fr ? "Exceptions des seuils" : "Threshold exceptions", icon: "mdi:filter-off", flatten: true, schema: [
+          { name: "threshold_exclude", selector: { entity: { multiple: true, filter: [
+            { domain: "sensor", device_class: "temperature" },
+            { domain: "sensor", device_class: "humidity" },
+          ] } } },
+        ] },
+        { type: "expandable", name: "appearance", title: fr ? "Thème et langue" : "Theme and language", icon: "mdi:palette", flatten: true, schema: [
+          { name: "theme", selector: { select: { mode: "dropdown", options: [
+            { value: "v2", label: fr ? "Bleu nuit (style MyElectricalData)" : "Night blue (MyElectricalData style)" },
+            { value: "auto", label: fr ? "Bleu nuit, clair si Home Assistant est en mode clair" : "Night blue, light when Home Assistant is light" },
+            { value: "ha", label: "Thème de Home Assistant" },
+          ] } } },
+          { name: "language", selector: { select: { mode: "dropdown", options: [
+            { value: "auto", label: fr ? "Langue de Home Assistant" : "Home Assistant language" },
+            { value: "fr", label: "Français" },
+            { value: "en", label: "English" },
+          ] } } },
+        ] },
+      ];
+      form.computeLabel = (schema) => labels[schema.name] || schema.name;
+      form.addEventListener("value-changed", (event) => {
+        event.stopPropagation();
+        const config = event.detail?.value;
+        if (!config) return;
+        this._config = { ...config };
+        this.dispatchEvent(new CustomEvent("config-changed", {
+          bubbles: true,
+          composed: true,
+          detail: { config: this._config },
+        }));
+      });
+    }
+  }
+
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
   }[c]));
@@ -99,6 +209,10 @@
     }
 
     static getStubConfig() { return {}; }
+
+    static getConfigElement() {
+      return document.createElement("sensors-card-editor");
+    }
 
     static getConfigForm() {
       return {
@@ -689,6 +803,7 @@ header { display:flex; align-items:center; gap:12px; padding:14px 16px 8px; }
 .empty { display:flex; flex-direction:column; gap:6px; padding:8px 4px 4px; }.empty span { color:var(--med-muted); }
 </style>`;
 
+  if (!customElements.get("sensors-card-editor")) customElements.define("sensors-card-editor", SensorsCardEditor);
   if (!customElements.get("sensors-card")) customElements.define("sensors-card", SensorsCard);
   window.customCards = window.customCards || [];
   if (!window.customCards.some((c) => c.type === "sensors-card")) {
