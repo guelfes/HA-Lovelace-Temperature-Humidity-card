@@ -3,7 +3,7 @@
  * Temperature and humidity sensors grouped by Home Assistant room.
  */
 (() => {
-  const CARD_VERSION = "1.2.14";
+  const CARD_VERSION = "1.2.15";
   const DEFAULTS = {
     title: "",
     icon: "mdi:home-thermometer-outline",
@@ -816,7 +816,24 @@
       const T = this._t();
       const rooms = this._rooms();
       const ids = rooms.flatMap((r) => r.sensors.map((s) => s.id));
-      const sig = JSON.stringify([this._config, this._hass.states, this._hass.themes?.darkMode]);
+      const visibleStates = {};
+      for (const id of ids) {
+        const state = this._hass.states[id];
+        if (!state) continue;
+        const attrs = state.attributes || {};
+        visibleStates[id] = [
+          state.state,
+          attrs.device_class,
+          attrs.friendly_name,
+          attrs.unit_of_measurement,
+        ];
+      }
+      const sig = JSON.stringify([
+        this._config,
+        visibleStates,
+        this._hass.themes?.darkMode,
+        this._hass.locale?.language,
+      ]);
       if (sig === this._sig) return;
       this._sig = sig;
 
@@ -828,6 +845,16 @@
         ? `<div class="empty"><b>${esc(T.none)}</b><span>${esc(T.none_hint)}</span></div>`
         : rooms.length === 1 ? this._room(rooms[0], true) : rooms.map((r) => this._room(r)).join("");
 
+      const documentTop = window.scrollY || document.scrollingElement?.scrollTop || 0;
+      const documentLeft = window.scrollX || document.scrollingElement?.scrollLeft || 0;
+      const modalTop = this._modal?.querySelector?.(".lc-modal")?.scrollTop || 0;
+      const scrollTargets = [];
+      let target = this;
+      while (target) {
+        if (typeof target.scrollTop === "number" && target !== this) scrollTargets.push({ target, top: target.scrollTop, left: target.scrollLeft });
+        target = target.parentElement;
+      }
+
       this.shadowRoot.innerHTML = `${STYLE}<ha-card class="${this._themeClass()}">${head}<div class="lc-rooms">${body}</div></ha-card>`;
       this.shadowRoot.querySelectorAll("details.lc-room").forEach((details) => {
         details.addEventListener("toggle", () => {
@@ -838,6 +865,20 @@
         el.addEventListener("click", () => {
           this._openModal(el.dataset.ids || el.dataset.id);
         });
+      });
+
+      requestAnimationFrame(() => {
+        if (window.scrollY !== documentTop || window.scrollX !== documentLeft) {
+          window.scrollTo(documentLeft, documentTop);
+        }
+        for (const scroll of scrollTargets) {
+          scroll.target.scrollTop = scroll.top;
+          scroll.target.scrollLeft = scroll.left;
+        }
+        if (this._modal?.isConnected) {
+          const modal = this._modal.querySelector(".lc-modal");
+          if (modal) modal.scrollTop = modalTop;
+        }
       });
     }
   }
